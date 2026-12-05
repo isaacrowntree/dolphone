@@ -3,6 +3,7 @@
 id = "pinephone"
 name = "PinePhone"
 status = "untested"
+summary = "calls through its UCM voice-call profile, on the earpiece first; texts, SIP"
 source = "Mainline device tree (sun50i-a64-pinephone-1.*.dts: pine64,pinephone-1.x, pine64,pinephone); the PinePhone card name in its device tree; alsa-ucm-conf ucm2/Allwinner/A64/PinePhone (Voice Call verb: Speaker, Earpiece, Headphones, Headset, Mic)"
 notes = "Calls start on the earpiece; Edit moves them to the loudspeaker, the jack or Bluetooth. Stop callaudiod and GNOME Calls first: one program should own the modem."
 front_ends = ["desktop"]

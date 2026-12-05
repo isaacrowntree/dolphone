@@ -3,7 +3,7 @@
 # that watches the jack and the headset button, and an M.2 Key-B slot for a modem.
 # A modem that can call sends its audio over USB (a UAC sound card, or SIMCom's
 # serial PCM), bridged by phoned; a data-only one such as the Quectel RM520N-GL
-# (no voice, by Quectel's account) texts but cannot call (docs/MODEMS.md). Modems
+# (no voice, by Quectel's account) texts but cannot call (docs/HARDWARE.md). Modems
 # with call audio on the slot's PCM pins (pins 20/22/24/28, GPIO_5-8 in Flipper's
 # pinout; the Quectel EM12-G, the Fibocom FM160-EAU) reach the SoC's SAI0, which
 # Flipper's device tree enables as "Serial audio for M.2 WWAN", but no sound card
@@ -17,6 +17,7 @@
 id = "flipper-one"
 name = "Flipper One"
 status = "expected"
+summary = "everything: the panel apps, desktop mode, the CLI"
 source = "Flipper's kernel (branch flipper-devel): the board's device tree (compatible, model, the NAU8822 card and its pin switches, SAI0 for the M.2 slot), its MCU input driver (the jack) and LED driver (names); sound/soc/codecs/nau8822.c (Speaker Playback Switch, Headphone Playback Switch); the RM520N-GL's ports from Flipper's test page (docs.flipper.net, testing/RM520N-GL)"
 notes = "Not yet run on a board. The device tree names each revision (flipper,one-rev-f0b0c1, flipper,one-rev-f0b1c2); a later one is still found by its model, Flipper One rev. .... The RP2350 reports the jack as the input device Flipper One Headset (SW_HEADPHONE_INSERT, SW_MICROPHONE_INSERT, KEY_PLAYPAUSE). The mixer commands assume ALSA calls the card NAU8822, the last word of its name On-board Analog NAU8822: check with aplay -l."
 front_ends = ["flipctl", "desktop"]

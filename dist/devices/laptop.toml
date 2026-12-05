@@ -3,6 +3,7 @@
 id = "laptop"
 name = "Laptop"
 status = "untested"
+summary = "the desktop app, SIP calls, texts and calls where the WWAN modem allows them"
 source = "SMBIOS chassis types (9 laptop, 10 notebook, 14 sub-notebook, 31 convertible, 32 detachable); ThinkPads name their model in DMI product_version"
 notes = "Whether a laptop's modem can call and text depends on the modem and its firmware: mmcli -m 0 lists Voice and Messaging when it can. Calls over SIP work on any laptop."
 front_ends = ["desktop"]

@@ -52,7 +52,7 @@ fi
 . "$HOME/.cargo/env"
 rustup component add rustfmt clippy >/dev/null 2>&1 || true
 
-echo "== flipctl-slint (main) =="
+echo "== flipctl-slint (its default branch, dev) =="
 if [ ! -d "$HOME/flipctl-slint/.git" ]; then
     git clone -q https://github.com/flipperdevices/flipctl-slint "$HOME/flipctl-slint"
 else

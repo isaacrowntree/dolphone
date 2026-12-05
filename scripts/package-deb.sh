@@ -67,7 +67,7 @@ install -m 0644 "$ROOT"/dist/devices/*.toml "$PKG/usr/share/dolphone/devices/"
 # PCM pins (docs/HARDWARE.md), to build and apply by hand; never applied by itself.
 d usr/share/dolphone/dts
 install -m 0644 "$ROOT"/dist/dts/*.dtso "$PKG/usr/share/dolphone/dts/"
-# How an AI agent uses phonectl (docs/AGENTS.md).
+# How an AI agent uses phonectl (docs/SCRIPTING.md).
 d usr/share/dolphone/skills/phonectl
 install -m 0644 "$ROOT/dist/skills/phonectl/SKILL.md" "$PKG/usr/share/dolphone/skills/phonectl/"
 # The spare AT port rule does nothing until dolphone-modem-access port on.

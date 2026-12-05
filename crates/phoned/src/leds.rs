@@ -21,7 +21,7 @@
 //! Writing those files needs permission: dist/udev/70-dolphone-leds.rules gives the
 //! dolphone group the LED's trigger, delay, brightness and netdev files, and
 //! FlipCTL's rule gives its leds group trigger, brightness and multi_intensity, as
-//! DEVICES.md shows.
+//! docs/HARDWARE.md shows.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -87,7 +87,7 @@ fn restore_settings(dir: PathBuf, settings: Vec<(String, String)>) {
                 return;
             }
         }
-        tracing::warn!(led = %dir.display(), "could not restore the LED's trigger settings (see DEVICES.md)");
+        tracing::warn!(led = %dir.display(), "could not restore the LED's trigger settings (see docs/HARDWARE.md)");
     });
 }
 
@@ -180,7 +180,7 @@ pub fn flash(names: &[String]) {
                 });
             }
         } else {
-            tracing::warn!(led = %n, "cannot flash this LED (no permission? see DEVICES.md)");
+            tracing::warn!(led = %n, "cannot flash this LED (no permission? see docs/HARDWARE.md)");
         }
     }
 }

@@ -12,6 +12,7 @@
 //! - [`pin`]: what a Messages PIN may be.
 
 pub mod contacts;
+pub mod generated;
 pub mod guard;
 pub mod model;
 pub mod number;

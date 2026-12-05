@@ -84,6 +84,8 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub status: String,
+    /// What works on it, in a line (the docs' table of devices).
+    pub summary: String,
     pub source: String,
     pub notes: String,
     pub front_ends: Vec<String>,

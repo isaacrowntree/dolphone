@@ -16,6 +16,8 @@ mod bt;
 mod caller;
 mod contacts;
 mod devices;
+#[cfg(test)]
+mod docs;
 mod jack;
 mod kdeconnect;
 mod launch;

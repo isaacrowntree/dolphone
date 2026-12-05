@@ -5,7 +5,7 @@ name: Nightly against flipctl-slint main
 # breaks the build shows up the next morning rather than at release time. A change
 # that still builds but changes what Dolphone relies on (how Back works, the
 # environment an app gets, who draws the LEDs) cannot fail a build, so the contract
-# job below fails instead when upstream touches a file docs/FLIPCTL.md depends on.
+# job below fails instead when upstream touches a file docs/INTERNALS.md (FlipCTL) depends on.
 on:
   schedule:
     - cron: "17 19 * * *" # 05:17 in Sydney
@@ -44,7 +44,7 @@ jobs:
           pinned=$(sed -n 's|^source = "git+https://github.com/flipperdevices/flipctl-slint#\(.*\)"|\1|p' apps/dialer/Cargo.lock | head -1)
           git clone -q https://github.com/flipperdevices/flipctl-slint "$RUNNER_TEMP/flipctl"
           cd "$RUNNER_TEMP/flipctl"
-          # The files behind each row of docs/FLIPCTL.md's contract table.
+          # The files behind each row of docs/INTERNALS.md (FlipCTL)'s contract table.
           watched="docs/apps.md systemd crates/flipper-ui/src/ipc.rs crates/flipper-ui/src/wl.rs
             crates/flipper-ui/src/evdev.rs crates/flipper-ui/src/haptic.rs crates/flipper-ui/src/net_leds.rs
             crates/flipper-ui/src/leds.rs crates/flipper-ui/src/status.rs crates/flipctl-app/src/ask.rs
@@ -53,7 +53,7 @@ jobs:
           changed=$(git log --format='%h %ad %s' --date=short "$pinned..HEAD" -- $watched)
           if [ -n "$changed" ]; then
             { echo "### FlipCTL changed files Dolphone relies on since $pinned"; echo; echo '```'; echo "$changed"; echo '```';
-              echo; echo "Read them against docs/FLIPCTL.md, then move the apps' Cargo.lock to the new commit."; } >> "$GITHUB_STEP_SUMMARY"
+              echo; echo "Read them against docs/INTERNALS.md (FlipCTL), then move the apps' Cargo.lock to the new commit."; } >> "$GITHUB_STEP_SUMMARY"
             echo "$changed"
             exit 1
           fi

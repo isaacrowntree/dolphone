@@ -4,6 +4,7 @@
 id = "librem5"
 name = "Purism Librem 5"
 status = "untested"
+summary = "calls (its modem is a separate sound card, bridged as on the Flipper), on the earpiece first; texts, SIP"
 source = "Mainline device tree (imx8mq-librem5-r4.dts: purism,librem5r4, purism,librem5); aplay -l from a Librem 5 (card 1 L5 wm8962, card 2 Modem bm818); alsa-ucm-conf ucm2/NXP/iMX8/Librem_5 (HiFi only)"
 notes = "Calls start on the earpiece (UCM's Handset); Edit moves them to the loudspeaker, the jack or Bluetooth. Stop callaudiod and GNOME Calls first: one program should own the modem."
 front_ends = ["desktop"]

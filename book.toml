@@ -19,3 +19,15 @@ no-section-label = true
 
 [output.html.fold]
 enable = false
+
+# Pages merged in December 2026, so old links keep working.
+[output.html.redirect]
+"/install.html" = "introduction.html#install"
+"/MODEMS.html" = "HARDWARE.html#modems"
+"/DEVICES.html" = "HARDWARE.html#devices"
+"/ARCHITECTURE.html" = "INTERNALS.html#architecture"
+"/AUDIO.html" = "INTERNALS.html#audio"
+"/FLIPCTL.html" = "INTERNALS.html#flipctl"
+"/DEVELOPING.html" = "INTERNALS.html#developing"
+"/RULES.html" = "SCRIPTING.html#rules"
+"/AGENTS.html" = "SCRIPTING.html#ai-agents"

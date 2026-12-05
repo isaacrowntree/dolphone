@@ -1,0 +1,134 @@
+# Modems for the Flipper One, one fact per field, with sources. The tables in
+# docs/generated/modems.md are made from this file by phoned's tests
+# (DOLPHONE_DOCS=write cargo test --workspace). Nothing here has been tried on real
+# hardware; every claim comes from its source.
+#
+# group: fits (in the slot as it is), adapter, unconfirmed, no-calls.
+
+[[modem]]
+group = "fits"
+name = "Quectel RM520N-GL"
+form = "5G, M.2 3052"
+for = "Texts and data, no mobile calls"
+calls = "No: Quectel staff say \"data-only\", no voice coming"
+audio = "None"
+telstra = "Certified, without VoLTE"
+catch = "A user reports texts work (not confirmed by Quectel). Add a SIP account for calls."
+sources = [
+  ["Quectel forum", "https://forums.quectel.com/t/quectel-rm520n-gl-and-volte/32316"],
+  ["Quectel forum", "https://forums.quectel.com/t/voice-call-with-the-rm520n-gl/34404"],
+]
+
+[[modem]]
+group = "fits"
+name = "SIMCom SIM7600G-H-M2"
+form = "4G Cat 4, M.2 3042; B3, B7, B28"
+for = "Calls, asking nothing of the Flipper but USB"
+calls = "Yes"
+audio = "USB: raw PCM on a serial port, which Dolphone bridges to PipeWire (as on the uConsole)"
+telstra = "SIM7600G-H certified with VoLTE as a chip and as mini PCIe; the M.2 card is not named, so ask SIMCom for Telstra-certified firmware"
+catch = "No published Australian VoLTE call. A Librem 5 owner found it would not call out of the box; ModemManager issue 797: in-call audio sometimes fails to set up."
+sources = [
+  ["Core Electronics", "https://core-electronics.com.au/sim7600g-h-m2-4g-hat-for-raspberry-pi-lte-cat4-high-speed-4g3g2g-gnss-global-band-1.html"],
+  ["SIMCom USB audio note", "https://files.waveshare.com/upload/8/8e/SIM7100_SIM7500_SIM7600_Series_USB_AUDIO_Application_Note_V1.03.pdf"],
+  ["Waveshare", "https://waveshare.com/wiki/SIM7600G-H-M.2"],
+  ["Purism forum", "https://forums.puri.sm/t/simcom-sim7600g-h-alternative-modem-for-l5-tested/17534"],
+  ["ModemManager issue 797", "https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/issues/797"],
+]
+
+[[modem]]
+group = "fits"
+name = "Quectel EM12-G (voice, \"Telematics\" version)"
+form = "4G Cat 12, M.2 3042"
+for = "Calls, certified as an M.2 card (experimental)"
+calls = "Yes"
+audio = "PCM on M.2 pins 20, 22, 24, 28 at 1.8 V, not USB (Quectel lists voice over USB as not yet supported). On the Flipper these reach the SoC's SAI0 but no sound card is built on it; Dolphone's overlay for one is untested and needs a kernel option Flipper's kernel lacks"
+telstra = "Certified with VoLTE, by name"
+catch = "One Linux owner got two-way PCM audio but \"so distorted\" whatever AT+QDAI setting, where another modem on the same board was clear. Quectel's USB audio note covers the EM120R-GL and EM121R-GL, not the EM12-G; Telstra certifies the EM120R-GL without VoLTE. Not yet a safe buy."
+sources = [
+  ["Quectel hardware design", "https://www.quectel.com/content/uploads/2024/02/Quectel_EM12-G_Hardware_Design_V1.3-2.pdf"],
+  ["Flipper pinout", "https://docs.flipper.net/one/hardware/m2-port"],
+  ["Flipper device tree", "https://github.com/flipperdevices/flipper-linux-kernel/blob/flipper-devel/arch/arm64/boot/dts/rockchip/rk3576-flipper-one.dtsi"],
+  ["Quectel forum, 2024", "https://forums.quectel.com/t/voices-calls-in-linux-with-em12-g/36578"],
+  ["Quectel UAC note", "https://quectel.com/content/uploads/2024/05/Quectel_EG512REM12xREM160R_Series_UAC_Application_Note_V1.0.pdf"],
+]
+
+[[modem]]
+group = "fits"
+name = "Fibocom FM160-EAU"
+form = "5G, M.2 3052; B28, n28, n78, not n26"
+for = "5G and calls (experimental)"
+calls = "Yes: VoLTE and VoNR"
+audio = "I2S/PCM on the slot's pins: the same route as the EM12-G (SAI0, the overlay)"
+telstra = "Certified with VoLTE"
+catch = "Lacks Telstra's n26. No M.2 5G module documented to put call audio on USB was found."
+sources = [
+  ["4G LTE Mall", "https://www.4gltemall.com/fibocom-fm160-eau.html"],
+  ["M2M Germany", "https://www.m2mgermany.de/shop/produkt/fm160-eau-01-00-5g-m.2-modul-usb-version"],
+]
+
+[[modem]]
+group = "adapter"
+name = "Quectel EG25-G (the PinePhone's modem)"
+form = "4G, mini PCIe (needs an adapter)"
+for = "Calls, through an adapter"
+calls = "Yes"
+audio = "USB sound card, working after a firmware update (user report)"
+telstra = "The EG25-GL is certified with VoLTE; the EG25-G is not listed"
+catch = "VoLTE reported working on ALDI Mobile and Amaysim. Nobody has tried an adapter in a Flipper One."
+sources = [
+  ["Quectel forum (UAC)", "https://forums.quectel.com/t/eg25-and-uac-for-audio/31663"],
+  ["Quectel forum (VoLTE)", "https://forums.quectel.com/t/eg25-g-firmware-request-volte-not-registering-on-australian-carriers/56633"],
+  ["Pine64 forum", "https://forum.pine64.org/showthread.php?tid=12560"],
+]
+
+[[modem]]
+group = "unconfirmed"
+name = "Quectel EM060K"
+calls = "Voice optional; one owner reports VoLTE registering"
+telstra = "EM060K-GL and EM060K-EA certified without VoLTE"
+catch = "An EM061K-GL owner found its call commands unsupported."
+sources = [
+  ["Purism forum", "https://forums.puri.sm/t/em060k-discussion/23551"],
+  ["Quectel forum", "https://forums.quectel.com/t/em061k-gl-calls-not-available/50510"],
+]
+
+[[modem]]
+group = "unconfirmed"
+name = "Quectel EC25-E, EM05-E"
+calls = "Yes"
+catch = "VoLTE call audio reported not to reach the USB sound card on current firmware."
+sources = [
+  ["Quectel forum", "https://forums.quectel.com/t/ec25-e-em05-e-volte-audio-not-flowing-over-uac-0-bytes-during-calls-firmware-request/58506"],
+]
+
+[[modem]]
+group = "no-calls"
+name = "Quectel EM05-G"
+sources = [["Quectel forum", "https://forums.quectel.com/t/can-the-em05-g-support-volte-calls/53006"]]
+
+[[modem]]
+group = "no-calls"
+name = "Sierra EM9191"
+sources = [["Sierra forum", "https://forum.sierrawireless.com/t/volte-support-on-em-series/22377"]]
+
+[[modem]]
+group = "no-calls"
+name = "Fibocom FM350-GL"
+sources = [["T-Mobile", "https://www.t-mobile.com/business/solutions/iot/device-certification/fibocom-fm350-gl"]]
+
+[[modem]]
+group = "no-calls"
+name = "Telit FN990"
+sources = [["NTT", "https://www.ntt.com/business/iot/product/m263.html"]]
+
+[[modem]]
+group = "no-calls"
+name = "SIMCom SIM8200EA-M2"
+sources = [["Waveshare", "https://www.waveshare.com/wiki/SIM8200EA-M2_5G_HAT"]]
+
+[[modem]]
+group = "no-calls"
+name = "Quectel RM500Q, RM502Q"
+catch = "Register VoLTE for some, but calls fail."
+sources = [["Quectel forum", "https://forums.quectel.com/t/voice-over-usb-volte-rm502q-gl/27890"]]

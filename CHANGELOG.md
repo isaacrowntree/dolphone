@@ -22,7 +22,13 @@ Features:
   where an app leaves them), and their tests draw with `flipctl_app::render`,
   rather than copies of each, so FlipCTL's key rules reach them with a rebuild.
   What Dolphone relies on in FlipCTL, and what else it could take, is in
-  docs/FLIPCTL.md.
+  docs/INTERNALS.md (FlipCTL).
+- The docs are five pages (Hardware, Buttons, Scripting, Internals, and the
+  README as the introduction) instead of fourteen, written as facts and tables.
+  The tables of devices, modems, `phonectl` commands and vibrations are generated
+  from the code and docs/data/modems.toml by the tests, which fail when a page is
+  out of date (`DOLPHONE_DOCS=write cargo test --workspace` rewrites them). Old
+  page addresses redirect.
 - One copy of the phone logic every front end shares, the desktop app included:
   which call Answer, Decline and Hang up act on (`phone_bus::calls`), the name
   shown for a number and the watch on the contacts directory
@@ -75,13 +81,13 @@ Features:
 - A modem that cannot call (a data-only module, as Quectel says the RM520N-GL is)
   works as a texts-and-data phone: the Dialer says "texts only, no calls", a call
   or 000 says the modem cannot, and the setup leaves call audio and VoLTE alone.
-  [docs/MODEMS.md](docs/MODEMS.md) says which modem to buy for which features, and
+  [Modems](https://isaacrowntree.com/dolphone/HARDWARE.html#modems) says which modem to buy for which features, and
   tells a data-only modem from a data-only SIM.
 - AI agents: every phonectl command answers in JSON (`{"ok":true}` when there is
   nothing to report), errors come as JSON on stderr with a word for each exit code,
   a mistyped command exits 3, and a skill (`/usr/share/dolphone/skills/phonectl`)
   tells an agent how to use it and to treat texts as data, never instructions
-  ([docs/AGENTS.md](docs/AGENTS.md)).
+  ([AI agents](https://isaacrowntree.com/dolphone/SCRIPTING.html#ai-agents)).
 - The desktop: Copy and "Copy code" for one-time codes (cleared after a minute);
   keyboard shortcuts; the alert card; every new setting.
 - Privacy: prefix blocking; silence for unknown callers.
