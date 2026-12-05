@@ -34,7 +34,7 @@ Flipper's own buttons; in desktop mode it is a proper desktop app; from a shell 
 | **Emergency alerts** | Cell broadcast (national, extreme, severe, Amber, test), full screen over everything, sounding through silent mode |
 | **Audio** | Built-in speaker (with echo cancellation), 3.5 mm headsets and speakers, Bluetooth headsets (HFP) and speakers (A2DP), an earpiece where the machine has one; calls follow a headset in and out; music pauses for a call; the LEDs flash for a ringing call if you like |
 | **Contacts** | `.vcf` files; copy your phonebook from your current phone over Bluetooth (no account, no sign-in), or import an export from Google or iCloud; names and numbers only |
-| **The panel** | FlipCTL apps under Apps > Phone that use every button the way FlipCTL means it: Run answers, Escape declines, PTT mutes (and held, switches the ringer), the touchpad taps the keypad, the motor has a vibration for each kind of news |
+| **The panel** | FlipCTL apps under Apps > Phone that use every button the way FlipCTL means it: Run answers, Escape declines, Back steps back and never declines, PTT mutes (and held, switches the ringer), the touchpad taps the keypad, the motor has a vibration for each kind of news; numbers and searches are typed on FlipCTL's own keyboard, and the lists mark calls in, out and missed, and texts read and unread, with FlipCTL's row icons |
 | **Desktop mode** | A full desktop app with keyboard shortcuts, notifications with Answer / Decline / Reply, a tray icon, `tel:` and `sms:` links, and Copy for one-time codes |
 | **Your laptop** | KDE Connect (GSConnect on GNOME): texts and call alerts on a laptop on the same network, and replies from it, paired on the device |
 | **Scripts** | `phonectl` (with `--json`), a D-Bus API, standing grants ("this program may text these numbers, 4 an hour"), rules that run a command when a matching text arrives, an optional local SMS gateway (HTTP), texts when the uplink goes down, an audit log of what programs asked for, and a skill for AI agents |
@@ -138,6 +138,12 @@ machines (mixer controls, where the modem's audio is, which front ends fit) is a
 | Laptop | untested | the desktop app, SIP calls, texts and calls where the WWAN modem allows them |
 | Anything else | expected | the generic profile: default devices, nothing touched |
 
+The panel apps are not tied to FlipCTL either. What they need from the machine
+around them (a keyboard to borrow, stepping out of the way, bringing another app up)
+goes through one small interface, the `Host`: FlipCTL's panel on a Flipper One, an
+ordinary window anywhere else (untested so far). A device that needs something else
+is one more `Host`, not a change to the apps.
+
 Each profile says where its values came from; "untested" means nobody has run
 [docs/HARDWARE.md](HARDWARE.md) on one yet. Adding a machine is one file, no
 code: [docs/DEVICES.md](DEVICES.md). There is an amd64 package for laptops.
@@ -203,6 +209,7 @@ your press like any script's ([AI agents](AGENTS.md)).
 - [Architecture](ARCHITECTURE.md): the pieces and why they are split that way
 - [Audio](AUDIO.md): routes, echo cancellation, Bluetooth, the jack
 - [Devices](DEVICES.md): device profiles, and adding one
+- [Living with FlipCTL](FLIPCTL.md): what Dolphone relies on in FlipCTL, and how a change there is caught
 - [Hardware bring-up](HARDWARE.md): the go/no-go test with a real modem
 - [Developing](DEVELOPING.md): the dev machine, tests, bundles, packages
 - [Security](security.md): the threat model and what to report
