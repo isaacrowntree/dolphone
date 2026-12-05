@@ -33,6 +33,31 @@ pub fn join(user: &str, server: &str) -> Option<String> {
     (!user.is_empty() && !server.is_empty()).then(|| format!("sip:{user}@{server}"))
 }
 
+/// An auth username as typed (some providers call it the auth ID): no spaces, and
+/// nothing that would end or add to baresip's account line.
+pub fn auth_user(typed: &str) -> String {
+    typed.chars().filter(|c| !c.is_whitespace() && !";>\"".contains(*c)).collect()
+}
+
+/// New voicemails in a provider's message-waiting notice (RFC 3842's
+/// `application/simple-message-summary`): the new count from `Voice-Message:
+/// new/old`, or 1 for `Messages-Waiting: yes` with no count, else 0.
+pub fn new_voicemails(summary: &str) -> u32 {
+    let field = |name: &str| {
+        summary.lines().find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim().eq_ignore_ascii_case(name).then(|| v.trim().to_string())
+        })
+    };
+    let waiting = field("Messages-Waiting").is_some_and(|v| v.eq_ignore_ascii_case("yes"));
+    let count = field("Voice-Message").and_then(|v| v.split('/').next()?.trim().parse::<u32>().ok());
+    match (count, waiting) {
+        (Some(n), _) => n,
+        (None, true) => 1,
+        (None, false) => 0,
+    }
+}
+
 /// Why registering failed, in words for the owner, from the SIP reply or the
 /// error baresip reports.
 pub fn explain(reason: &str) -> String {
@@ -42,6 +67,8 @@ pub fn explain(reason: &str) -> String {
     match code {
         401 | 403 | 407 => "wrong username or password".into(),
         404 => "the server does not know this username".into(),
+        423 => "the server wants fewer registrations".into(),
+        488 | 606 => "the server refused the call's audio settings".into(),
         408 | 503 | 504 => "no answer from the server".into(),
         _ if lower.contains("timed out") || lower.contains("unreachable") || lower.contains("refused") => {
             "no answer from the server".into()
@@ -71,12 +98,32 @@ mod tests {
     }
 
     #[test]
+    fn voicemail_counts() {
+        let rfc =
+            "Messages-Waiting: yes\r\nMessage-Account: sip:alice@vmail.example.com\r\nVoice-Message: 2/8 (0/2)\r\n";
+        assert_eq!(new_voicemails(rfc), 2);
+        assert_eq!(new_voicemails("Messages-Waiting: yes\r\n"), 1, "waiting, no count");
+        assert_eq!(new_voicemails("Messages-Waiting: no\r\nVoice-Message: 0/3\r\n"), 0);
+        assert_eq!(new_voicemails("messages-waiting: YES\nvoice-message: 3/0\n"), 3, "any case");
+        assert_eq!(new_voicemails(""), 0);
+    }
+
+    #[test]
+    fn auth_usernames_stay_in_their_field() {
+        assert_eq!(auth_user(" 7001 "), "7001");
+        assert_eq!(auth_user("7001;regint=0>"), "7001regint=0");
+        assert_eq!(auth_user(""), "");
+    }
+
+    #[test]
     fn failures_in_words() {
         assert_eq!(explain("401 Unauthorized"), "wrong username or password");
         assert_eq!(explain("403 Forbidden"), "wrong username or password");
         assert_eq!(explain("408 Request Timeout"), "no answer from the server");
         assert_eq!(explain("Connection timed out [110]"), "no answer from the server");
         assert_eq!(explain("Name or service not known"), "the server's name was not found");
-        assert_eq!(explain("488 Not Acceptable Here"), "488 Not Acceptable Here");
+        assert_eq!(explain("423 Interval Too Brief"), "the server wants fewer registrations");
+        assert_eq!(explain("488 Not Acceptable Here"), "the server refused the call's audio settings");
+        assert_eq!(explain("599 Something new"), "599 Something new");
     }
 }

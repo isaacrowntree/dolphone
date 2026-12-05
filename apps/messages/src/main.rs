@@ -563,8 +563,8 @@ fn apply(ui: &AppWindow, v: &view::View, kb: Option<(&TextInput, bool)>, cursor_
 mod tests {
     use super::*;
     use flipctl_app::render::panel;
-    use std::time::Instant;
     use phone_api::{MessageInfo, ThreadInfo};
+    use std::time::Instant;
 
     fn shot(name: &str, m: &Model, kb: Option<(&TextInput, bool)>) {
         let window = panel();

@@ -77,6 +77,7 @@ pub enum Field {
     SipServer,
     SipPassword,
     SipProxy,
+    SipAuthUser,
     UplinkTo,
     UplinkIface,
     /// The Messages PIN, new, and then again to be sure of it.
@@ -91,6 +92,7 @@ impl Field {
             Self::SipUser | Self::SipServer => keys::SIP_ACCOUNT.0,
             Self::SipPassword => keys::SIP_PASSWORD.0,
             Self::SipProxy => keys::SIP_PROXY.0,
+            Self::SipAuthUser => keys::SIP_AUTH_USER.0,
             Self::UplinkTo => keys::UPLINK_ALERT_TO.0,
             Self::UplinkIface => keys::UPLINK_INTERFACE.0,
             Self::Pin | Self::PinAgain => keys::MESSAGES_PIN.0,
@@ -104,6 +106,7 @@ impl Field {
             Self::SipServer => "SIP server (voip.example.net)",
             Self::SipPassword => "SIP password",
             Self::SipProxy => "Outbound proxy, or empty",
+            Self::SipAuthUser => "Auth username, or empty",
             Self::UplinkTo => "Text this number when the link drops",
             Self::UplinkIface => "Interface to watch (eth0), or empty",
             Self::Pin => "New Messages PIN, 4 to 12 digits",
@@ -137,12 +140,23 @@ pub enum SipRow {
     Password,
     Server,
     Proxy,
+    /// The username the password belongs to, when the provider gives one apart
+    /// from the account's (an "auth ID").
+    AuthUser,
     Use,
     Status,
 }
 
-pub const SIP: [SipRow; 7] =
-    [SipRow::Enabled, SipRow::User, SipRow::Password, SipRow::Server, SipRow::Proxy, SipRow::Use, SipRow::Status];
+pub const SIP: [SipRow; 8] = [
+    SipRow::Enabled,
+    SipRow::User,
+    SipRow::Password,
+    SipRow::Server,
+    SipRow::Proxy,
+    SipRow::AuthUser,
+    SipRow::Use,
+    SipRow::Status,
+];
 
 pub const RINGER: [&str; 3] = ["ring", "vibrate", "silent"];
 /// How long a hold is, in milliseconds: up to three seconds, for hands that press
@@ -252,6 +266,7 @@ pub struct Model {
     pub sip_user: String,
     pub sip_server: String,
     pub sip_proxy: String,
+    pub sip_auth_user: String,
     pub sip_password_set: bool,
     pub sip_use: String,
     pub hold_ms: String,
@@ -294,6 +309,7 @@ impl Default for Model {
             sip_user: String::new(),
             sip_server: String::new(),
             sip_proxy: String::new(),
+            sip_auth_user: String::new(),
             sip_password_set: false,
             sip_use: "fallback".into(),
             hold_ms: "600".into(),
@@ -343,6 +359,7 @@ impl Model {
         match key {
             k if k == keys::SIP_ACCOUNT.0 => (self.sip_user, self.sip_server) = phone_core::sip::split(value),
             k if k == keys::SIP_PROXY.0 => self.sip_proxy = value.to_string(),
+            k if k == keys::SIP_AUTH_USER.0 => self.sip_auth_user = value.to_string(),
             k if k == keys::SIP_PASSWORD.0 => self.sip_password_set = value == "set",
             k if k == keys::SIP_USE.0 => self.sip_use = value.to_string(),
             k if k == keys::LONG_PRESS_MS.0 => self.hold_ms = value.to_string(),
@@ -370,6 +387,7 @@ impl Model {
             Field::SipUser => self.sip_user.clone(),
             Field::SipServer => self.sip_server.clone(),
             Field::SipProxy => self.sip_proxy.clone(),
+            Field::SipAuthUser => self.sip_auth_user.clone(),
             Field::UplinkTo => self.uplink_to.clone(),
             Field::UplinkIface => self.uplink_iface.clone(),
             Field::SipPassword | Field::Pin | Field::PinAgain => String::new(),
@@ -559,6 +577,7 @@ impl Model {
                     SipRow::Server if open => vec![Action::EditText(Field::SipServer)],
                     SipRow::Password if open => vec![Action::EditText(Field::SipPassword)],
                     SipRow::Proxy if open => vec![Action::EditText(Field::SipProxy)],
+                    SipRow::AuthUser if open => vec![Action::EditText(Field::SipAuthUser)],
                     SipRow::Use if toggle => {
                         self.sip_use = if self.sip_use == "always" { "fallback".into() } else { "always".into() };
                         vec![Action::Set(keys::SIP_USE.0, self.sip_use.clone())]
@@ -785,6 +804,11 @@ impl Model {
                 self.sip_proxy = p.clone();
                 vec![Action::Set(keys::SIP_PROXY.0, p)]
             }
+            Field::SipAuthUser => {
+                let u = phone_core::sip::auth_user(&t);
+                self.sip_auth_user = u.clone();
+                vec![Action::Set(keys::SIP_AUTH_USER.0, u)]
+            }
             Field::SipPassword => {
                 self.sip_password_set = !t.is_empty();
                 vec![Action::Set(keys::SIP_PASSWORD.0, t)]
@@ -996,6 +1020,13 @@ mod tests {
         assert_eq!(m.field_text(Field::SipServer), "other.example.net");
         assert_eq!(m.field_text(Field::SipPassword), "", "a password is never shown back");
         m.key(Input::Down);
+        m.key(Input::Down);
+        assert_eq!(m.key(Input::Run), vec![Action::EditText(Field::SipAuthUser)]);
+        assert_eq!(
+            m.written(Field::SipAuthUser, Some(" 7001; x ".into())),
+            vec![Action::Set("sip_auth_user", "7001x".into())],
+            "an auth username cannot add to baresip's account line"
+        );
         m.key(Input::Down);
         assert_eq!(m.key(Input::Right), vec![Action::Set("sip_use", "always".into())]);
         m.setting("sip_account", "sip:alex@voip.example.net;transport=tls");

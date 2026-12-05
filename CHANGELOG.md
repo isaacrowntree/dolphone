@@ -7,6 +7,12 @@ in the real FlipCTL; not yet on a real modem.
 
 Features:
 
+- SIP keeps calls arriving: it registers every 2 minutes, so a mobile network's
+  shared address doesn't forget the phone, and registers again when the network
+  changes (Wi-Fi to mobile data) or the machine wakes, never in the middle of a SIP
+  call. The provider's voicemail-waiting count shows on the Dialer's home line. An auth
+  username for providers that give one (Settings, the desktop app, `sip_auth_user`),
+  and plainer reasons for 423 and 488 failures.
 - Kept working with FlipCTL as it moved (to its commit 87e062a, 2026-12-04): Back
   reaches the apps now, so it steps back through their screens and on the first one
   puts the app in the background (`flipctl_app::leave`), never declining or ending

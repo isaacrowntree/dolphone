@@ -199,6 +199,7 @@ impl App {
                 "sip_enabled",
                 "sip_account",
                 "sip_proxy",
+                "sip_auth_user",
                 "sip_password",
                 "sip_use",
                 "long_press_ms",
@@ -472,6 +473,8 @@ impl App {
                     self.ui.set_sip_server(server.into());
                 } else if k == "sip_proxy" {
                     self.ui.set_sip_proxy(v.into());
+                } else if k == "sip_auth_user" {
+                    self.ui.set_sip_auth_user(v.into());
                 } else if k == "sip_password" {
                     self.sip_password_set = v == "set";
                 } else if k == "kdeconnect" {
@@ -1654,13 +1657,14 @@ pub fn wire(ui: &AppWindow) {
             }
         })
     });
-    ui.on_save_sip(|user, password, server, proxy, always| {
+    ui.on_save_sip(|user, password, server, proxy, auth_user, always| {
         with_app(|a| {
             let Some(account) = phone_core::sip::join(&user, &server) else {
                 a.say("Fill in the username and the server your provider gave you");
                 return;
             };
             let (password, proxy) = (password.to_string(), proxy.trim().to_string());
+            let auth_user = phone_core::sip::auth_user(&auth_user);
             a.sip_always = always;
             a.ui.set_sip_password("".into());
             if !password.is_empty() {
@@ -1672,6 +1676,7 @@ pub fn wire(ui: &AppWindow) {
                         c.settings.set("sip_password", &password).await?;
                     }
                     c.settings.set("sip_proxy", &proxy).await?;
+                    c.settings.set("sip_auth_user", &auth_user).await?;
                     c.settings.set("sip_use", if always { "always" } else { "fallback" }).await?;
                     c.settings.set("sip_account", &account).await?;
                     // Saving an account is asking to use it.
@@ -1777,6 +1782,7 @@ pub fn sample(a: &mut App, page: i32) {
         emergency_only: false,
         state: "ready".into(),
         sip: String::new(),
+        voicemail: 0,
     });
     let lte = |serving, pci, rsrp| phone_api::CellInfo {
         operator_id: "50599".into(),

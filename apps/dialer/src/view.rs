@@ -230,8 +230,9 @@ fn browse(m: &Model, now: i64) -> View {
                     format!("{op}{tech}{}", if m.status.roaming { " (roaming)" } else { "" })
                 };
                 // What is waiting goes beside the operator: "Fakecom AU - 1 missed".
-                let line = match waiting_strip(m.missed, m.unread) {
-                    Some(w) if m.connected && m.status.present && !m.locked() => format!("{line} - {w}"),
+                let reachable = m.status.present || m.status.sip == "registered";
+                let line = match waiting_strip(m.missed, m.unread, m.status.voicemail) {
+                    Some(w) if m.connected && reachable && !m.locked() => format!("{line} - {w}"),
                     _ => line,
                 };
                 texts.push(t(CX, 18, fit(&line, 240), 1, 0));
@@ -629,13 +630,21 @@ fn speed_key(m: &Model, c: &phone_core::contacts::Contact) -> Option<usize> {
 }
 
 /// "1 missed - 2 texts", or nothing when nothing is waiting.
-pub fn waiting_strip(missed: u32, unread: u32) -> Option<String> {
+pub fn waiting_strip(missed: u32, unread: u32, voicemail: u32) -> Option<String> {
     let plural = |n: u32, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    match (missed, unread) {
-        (0, 0) => None,
-        (m, 0) => Some(plural(m, "missed call", "missed calls")),
-        (0, u) => Some(plural(u, "new text", "new texts")),
-        (m, u) => Some(format!("{m} missed - {}", plural(u, "text", "texts"))),
+    // One kind alone gets the long words; two or three share the line, short.
+    let long = [
+        (missed, plural(missed, "missed call", "missed calls")),
+        (unread, plural(unread, "new text", "new texts")),
+        (voicemail, plural(voicemail, "new voicemail", "new voicemails")),
+    ];
+    let short =
+        [format!("{missed} missed"), plural(unread, "text", "texts"), plural(voicemail, "voicemail", "voicemails")];
+    let some: Vec<usize> = (0..3).filter(|&i| long[i].0 > 0).collect();
+    match some.as_slice() {
+        [] => None,
+        [i] => Some(long[*i].1.clone()),
+        many => Some(many.iter().map(|&i| short[i].clone()).collect::<Vec<_>>().join(" - ")),
     }
 }
 
@@ -693,6 +702,18 @@ pub fn wrap(text: &str, budget: i32) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_is_waiting_in_words() {
+        use super::waiting_strip;
+        assert_eq!(waiting_strip(0, 0, 0), None);
+        assert_eq!(waiting_strip(1, 0, 0).as_deref(), Some("1 missed call"));
+        assert_eq!(waiting_strip(0, 2, 0).as_deref(), Some("2 new texts"));
+        assert_eq!(waiting_strip(0, 0, 1).as_deref(), Some("1 new voicemail"));
+        assert_eq!(waiting_strip(2, 1, 0).as_deref(), Some("2 missed - 1 text"));
+        assert_eq!(waiting_strip(1, 0, 3).as_deref(), Some("1 missed - 3 voicemails"));
+        assert_eq!(waiting_strip(1, 2, 1).as_deref(), Some("1 missed - 2 texts - 1 voicemail"));
+    }
+
     use super::*;
 
     #[test]

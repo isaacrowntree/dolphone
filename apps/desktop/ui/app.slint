@@ -528,6 +528,7 @@ export component AppWindow inherits Window {
     in-out property <string> sip-server;
     in-out property <string> sip-password;
     in-out property <string> sip-proxy;
+    in-out property <string> sip-auth-user;
     in property <bool> sip-always;
     in property <bool> sip-password-set;
     in property <string> sip-status;
@@ -616,7 +617,7 @@ export component AppWindow inherits Window {
     callback copy(string, bool);
     callback set-voicemail(string);
     callback save-uplink(string, string);
-    callback save-sip(string, string, string, string, bool);
+    callback save-sip(string, string, string, string, string, bool);
     callback revoke(int);
     callback unpair-laptop(int);
     callback dismiss-alert();
@@ -983,6 +984,11 @@ export component AppWindow inherits Window {
                         Text { text: "Outbound proxy"; width: 180px; vertical-alignment: center; color: Palette.foreground; }
                         LineEdit { text <=> root.sip-proxy; accessible-label: "SIP outbound proxy"; placeholder-text: "Only if your provider gives one"; }
                     }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Auth username"; width: 180px; vertical-alignment: center; color: Palette.foreground; }
+                        LineEdit { text <=> root.sip-auth-user; accessible-label: "SIP auth username"; placeholder-text: "Only if it differs from the username"; }
+                    }
                     sip-always-box := CheckBox { text: "Use it for every call, not only when there is no mobile signal"; checked: root.sip-always; }
                     HorizontalLayout {
                         spacing: 12px;
@@ -995,7 +1001,7 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
-                        Button { text: "Save account"; clicked => { root.save-sip(root.sip-user, root.sip-password, root.sip-server, root.sip-proxy, sip-always-box.checked); } }
+                        Button { text: "Save account"; clicked => { root.save-sip(root.sip-user, root.sip-password, root.sip-server, root.sip-proxy, root.sip-auth-user, sip-always-box.checked); } }
                     }
                     Text { text: "Emergency calls always go over the mobile network."; color: Brand.muted; font-size: 12px; }
 

@@ -78,6 +78,12 @@ pub async fn follow_sleep(phone: Arc<Phone>) {
         if !a.start {
             tracing::info!("resumed: re-reading the modem");
             phone.resync().await;
+            // The provider dropped the registration while the machine slept, and
+            // baresip's timers may not have counted the sleep: register again now
+            // rather than missing calls until the next refresh.
+            if !phone.has_sip_call().await {
+                phone.sip_changed.notify_one();
+            }
         }
     }
 }

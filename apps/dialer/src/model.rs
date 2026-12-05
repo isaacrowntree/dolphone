@@ -248,6 +248,7 @@ impl Model {
                 emergency_only: false,
                 state: "ready".into(),
                 sip: String::new(),
+                voicemail: 0,
             },
             routes: Vec::new(),
             route: Route::Speaker,

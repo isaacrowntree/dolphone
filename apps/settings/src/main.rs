@@ -231,6 +231,7 @@ impl App {
                     "voicemail",
                     "sip_account",
                     "sip_proxy",
+                    "sip_auth_user",
                     "sip_password",
                     "sip_use",
                     "long_press_ms",
@@ -617,6 +618,10 @@ pub fn items(m: &Model) -> (Vec<ListItem>, String, [&'static str; 5]) {
                         "Outbound proxy",
                         &if m.sip_proxy.is_empty() { "None".into() } else { font::fit(&m.sip_proxy, 110) },
                     ),
+                    SipRow::AuthUser => item(
+                        "Auth username",
+                        &if m.sip_auth_user.is_empty() { "Same".into() } else { font::fit(&m.sip_auth_user, 110) },
+                    ),
                     SipRow::Use => adjust("Use it", if m.sip_use == "always" { "Always" } else { "No signal" }),
                     // What went wrong gets the whole line: it is what to fix.
                     SipRow::Status => ListItem {
@@ -630,7 +635,7 @@ pub fn items(m: &Model) -> (Vec<ListItem>, String, [&'static str; 5]) {
                 .collect();
             let edit = matches!(
                 SIP[m.sel().min(SIP.len() - 1)],
-                SipRow::User | SipRow::Password | SipRow::Server | SipRow::Proxy
+                SipRow::User | SipRow::Password | SipRow::Server | SipRow::Proxy | SipRow::AuthUser
             );
             (rows, "> Calls over the internet".into(), ["Back", "", "", if edit { "Edit" } else { "" }, "Select"])
         }
@@ -1005,6 +1010,7 @@ mod tests {
             emergency_only: false,
             state: "ready".into(),
             sip: String::new(),
+            voicemail: 0,
         });
         shot("main", &m);
         m.page = Page::Audio;
@@ -1100,6 +1106,7 @@ mod tests {
             emergency_only: false,
             state: "ready".into(),
             sip: String::new(),
+            voicemail: 0,
         });
         m.setup = vec![("volte".into(), "change".into(), String::new())];
         let rows = detail(&m);

@@ -122,7 +122,8 @@ Phone Settings > Modem shows **Turn on** when debug mode is off.
   for some carriers).
 - **SIP**: username, password and server in Phone Settings > Calls over the internet
   or the desktop app's Settings; it switches on once username and server are in, and
-  Status says Registered or what to fix. A proxy only if the provider gives one.
+  Status says Registered or what to fix. A proxy or an auth username only if the
+  provider gives one.
 - **Silent speaker or jack**: the profile's mixer controls do not match the board
   ([Devices](https://isaacrowntree.com/dolphone/HARDWARE.html#devices), [Audio](https://isaacrowntree.com/dolphone/INTERNALS.html#audio)).
 - **Modem setup**: Phone Settings > Modem, **Set up** (or `phonectl modem setup`):

@@ -1452,6 +1452,9 @@ impl Phone {
             Some(f) => read_status(&self.system, f).await,
         };
         status.sip = self.sip.status();
+        // Only while SIP is on: a stopped account's count is stale.
+        status.voicemail =
+            if status.sip.is_empty() { 0 } else { self.sip.voicemail.load(std::sync::atomic::Ordering::SeqCst) };
         if let Some(f) = &found {
             if let Some((net, iccid)) = sim_network(&self.system, f).await {
                 if let Ok(mut n) = self.sim_network.lock() {
@@ -2353,7 +2356,7 @@ impl Phone {
                 self.apply_modem_settings(&m).await;
             }
         }
-        if key == keys::SIP_ENABLED.0 || key == keys::SIP_ACCOUNT.0 || key == keys::SIP_PROXY.0 {
+        if [keys::SIP_ENABLED.0, keys::SIP_ACCOUNT.0, keys::SIP_PROXY.0, keys::SIP_AUTH_USER.0].contains(&key) {
             self.sip_changed.notify_one();
         }
         if key == phone_api::keys::CALL_WAITING.0 {
@@ -2624,6 +2627,11 @@ impl Phone {
     }
 
     /// baresip went away: its calls are over.
+    /// Whether a SIP call is ringing or live.
+    pub async fn has_sip_call(&self) -> bool {
+        self.state.lock().await.calls.values().any(|c| c.sip.is_some())
+    }
+
     pub async fn sip_lost(self: &Arc<Self>) {
         let ids: Vec<u32> =
             self.state.lock().await.calls.iter().filter(|(_, c)| c.sip.is_some()).map(|(id, _)| *id).collect();
@@ -2712,6 +2720,7 @@ pub fn no_modem() -> ModemStatus {
         emergency_only: true,
         state: String::new(),
         sip: String::new(),
+        voicemail: 0,
     }
 }
 

@@ -64,6 +64,24 @@ cellular states: the same `Live` call, with `internet: true`. `Phone::dial` pick
 network: a SIP address always SIP, an emergency number never, otherwise the owner's
 choice (always, or only with no mobile signal).
 
+Keeping calls arriving:
+
+- **Registers every 2 minutes** (`regint=120`; baresip's default is an hour). A
+  mobile network's shared address (carrier-grade NAT) forgets an idle mapping within
+  minutes, after which incoming calls stop with no error. baresip 1.1.0 has no other
+  keep-alive unless the provider supports SIP Outbound.
+- **Registers again on a new network.** Every 5 s phoned asks the kernel which local
+  address reaches the internet (a connected UDP socket, no packets sent). When it
+  changes (Wi-Fi to mobile data, a new address) baresip is restarted, unless a SIP call
+  is live: baresip 1.1.0 cannot move a call to a new address.
+- **Registers again after sleep** (logind's `PrepareForSleep`), when no SIP call exists.
+- **Voicemail waiting:** baresip's `mwi` module subscribes to the provider's
+  message-summary after registering; phoned reads the new count from `MWI_NOTIFY`
+  (`Voice-Message: new/old`) into `ModemStatus.voicemail`, shown on the Dialer's home
+  line ("1 new voicemail").
+- **Auth username** (`sip_auth_user`) for providers that check the password against an
+  ID other than the account's.
+
 ### A text
 
 - **In:** `Messaging.Added` → wait for all parts → clean → drop if blocked → store →
