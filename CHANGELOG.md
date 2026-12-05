@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-05)
 
 First version, built for the Flipper One, tested against fake-mm, a SIP far end and
 in the real FlipCTL; not yet on a real modem.
@@ -148,6 +148,12 @@ Features:
 
 Fixed:
 
+- The panel apps build without SQLCipher, so they link only libc, libm and
+  libgcc_s and the package carries them: phone-bus took phone-core's database
+  through the workspace, where Cargo ignores `default-features = false`.
+- The dev machine is silent: OrbStack's sound card played the fake modem's rings
+  and tones on the Mac. `scripts/dev-setup.sh` turns it off and gives PipeWire a
+  silent speaker and microphone (`DEV_SOUND=1` keeps the sound).
 - Security: an AppImage front end must be a real FUSE mount; a SIP peer is a
   contact's number only from the account's provider, and SIP texts run no rules;
   Bluetooth pairing accepts only the device picked; KDE Connect binds approval to

@@ -79,6 +79,16 @@ if systemd-detect-virt -cq 2>/dev/null; then
     sudo systemctl mask rtkit-daemon >/dev/null 2>&1 || true
 fi
 
+# Silence: OrbStack's sound card plays on the Mac's speakers, so the fake rings and
+# tones would too. A silent speaker and microphone take its place (DEV_SOUND=1 to
+# keep it; the files say how to undo).
+if [ -z "${DEV_SOUND:-}" ]; then
+    mkdir -p "$HOME/.config/pipewire/pipewire.conf.d" "$HOME/.config/wireplumber/wireplumber.conf.d"
+    install -m 0644 "$HERE/dist/dev/dolphone-dev-silent-pipewire.conf" "$HOME/.config/pipewire/pipewire.conf.d/dolphone-dev-silent.conf"
+    install -m 0644 "$HERE/dist/dev/dolphone-dev-silent-wireplumber.conf" "$HOME/.config/wireplumber/wireplumber.conf.d/dolphone-dev-silent.conf"
+    systemctl --user restart pipewire wireplumber 2>/dev/null || true
+fi
+
 # A user manager that outlives the shell, so phoned and fake-mm keep running.
 sudo loginctl enable-linger "$USER"
 

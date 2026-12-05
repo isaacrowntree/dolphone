@@ -67,9 +67,9 @@ the panel, the desktop and scripts never disagree. [Internals](https://isaacrown
 
 ## Install
 
-On a Flipper One (Flipper OS, Debian 13 arm64), from a
-[release](https://github.com/isaacrowntree/dolphone/releases); until the first one,
-build the package with `scripts/package-deb.sh`:
+On a Flipper One (Flipper OS, Debian 13 arm64), with the `.deb` from the
+[latest release](https://github.com/isaacrowntree/dolphone/releases/latest), or one
+built with `scripts/package-deb.sh` on any arm64 Debian 13 machine:
 
 ```sh
 sudo apt install ./dolphone_0.1.0_arm64.deb

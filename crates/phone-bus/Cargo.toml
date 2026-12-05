@@ -9,6 +9,9 @@ rust-version.workspace = true
 [dependencies]
 futures-util = { version = "0.3", default-features = false }
 phone-api.workspace = true
-phone-core = { workspace = true, default-features = false }
+# A path, not `workspace = true`: Cargo ignores default-features = false on an
+# inherited dependency whose workspace entry keeps the defaults, and phone-core's
+# "db" (SQLCipher, the system's libcrypto) would reach the panel apps through here.
+phone-core = { path = "../phone-core", default-features = false }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 zbus.workspace = true
