@@ -263,6 +263,9 @@ async fn run(conn: &zbus::Connection, w: &[&str], json: bool) -> Result<()> {
             let s = ModemProxy::new(conn).await?.status().await?;
             if !s.present {
                 println!("no modem");
+                if !s.sip.is_empty() {
+                    println!("SIP {}", s.sip);
+                }
             } else {
                 println!(
                     "{} {} {}% {}{}{}",
@@ -283,7 +286,8 @@ async fn run(conn: &zbus::Connection, w: &[&str], json: bool) -> Result<()> {
                     println!("number {}", show(&s.own_number));
                 }
             }
-            println!("unread {}  missed {}", messages.unread().await?, calls.missed().await?);
+            let vm = if s.voicemail > 0 { format!("  voicemail {}", s.voicemail) } else { String::new() };
+            println!("unread {}  missed {}{vm}", messages.unread().await?, calls.missed().await?);
         }
         ["dial", rest @ ..] if !rest.is_empty() => placed("call", calls.dial(&rest.join(" ")).await?),
         ["answer"] => calls.answer(pick(&calls, true).await?).await?,

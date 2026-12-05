@@ -293,7 +293,8 @@ pub struct ModemStatus {
     /// wrong ("failed: wrong username or password").
     pub sip: String,
     /// New voicemails the SIP provider reports (its message-waiting notice); 1
-    /// when it says some are waiting without a count, 0 when none or not told.
+    /// when it says some are waiting without a count, 0 when none, not told, or SIP
+    /// is off.
     pub voicemail: u32,
 }
 
@@ -814,6 +815,10 @@ pub mod keys {
     /// The username the provider checks the password against, when it is not the
     /// account's own (some providers call it the auth ID). Empty: the account's.
     pub const SIP_AUTH_USER: (&str, &str) = ("sip_auth_user", "");
+    /// Ask the SIP provider for voicemail-waiting notices (baresip's mwi module).
+    /// Off by default: in baresip 1.1.0 a provider that refuses them gets the
+    /// request again on every registration, and a failing one can repeat at once.
+    pub const SIP_VOICEMAIL_NOTICES: (&str, &str) = ("sip_voicemail_notices", "false");
     /// The account's password. Write-only: it is kept in a file only the owner
     /// can read, and Get answers "set" or "".
     pub const SIP_PASSWORD: (&str, &str) = ("sip_password", "");
@@ -873,6 +878,7 @@ pub mod keys {
         SIP_ACCOUNT,
         SIP_PROXY,
         SIP_AUTH_USER,
+        SIP_VOICEMAIL_NOTICES,
         SIP_PASSWORD,
         SIP_USE,
         DEVICE_PROFILE,

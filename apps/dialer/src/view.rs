@@ -230,12 +230,18 @@ fn browse(m: &Model, now: i64) -> View {
                     format!("{op}{tech}{}", if m.status.roaming { " (roaming)" } else { "" })
                 };
                 // What is waiting goes beside the operator: "Fakecom AU - 1 missed".
+                // The counts are the point, so they keep their room and the status
+                // text is what gets cut.
                 let reachable = m.status.present || m.status.sip == "registered";
                 let line = match waiting_strip(m.missed, m.unread, m.status.voicemail) {
-                    Some(w) if m.connected && reachable && !m.locked() => format!("{line} - {w}"),
-                    _ => line,
+                    Some(w) if m.connected && reachable && !m.locked() => {
+                        let w = format!(" - {w}");
+                        let room = 240 - i32::from(font::ROW_ACTIVE.text_width(&font::ascii(&w)));
+                        format!("{}{w}", fit(&line, room.max(40)))
+                    }
+                    _ => fit(&line, 240),
                 };
-                texts.push(t(CX, 18, fit(&line, 240), 1, 0));
+                texts.push(t(CX, 18, line, 1, 0));
             } else if m.locked() && m.classify_typed() != Class::Emergency {
                 // A PIN is not shown, only how many digits have been typed.
                 texts.push(t(CX, 16, "*".repeat(m.number.chars().count()), 2, 0));

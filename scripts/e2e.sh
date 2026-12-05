@@ -681,7 +681,8 @@ expect "a group text is one thread with everyone on it" "$out" "0491 570 162, 04
 "$P" send 0491570163,0491570162 "Yes!" >/dev/null
 out=$(until_has 'sent to=+61491570162,+61491570163 text="Yes!"' "$P" fake mms dump)
 expect "a reply to the group goes to everyone, as MMS" "$out" 'sent to=+61491570162,+61491570163 text="Yes!"'
-out=$("$P" thread 0491570162,0491570163)
+# mmsd-tng says Sent a moment after it has the message: wait for it, not one look.
+out=$(until_has "> Yes! [SIM" "$P" thread 0491570162,0491570163)
 expect "and is in the group's thread, sent" "$out" "> Yes!"
 refute "not still sending" "$out" "(sending)"
 "$P" mms 0491570162 --file "$DOLPHONE_MMS_DIR/cat.jpg" "Mine" >/dev/null

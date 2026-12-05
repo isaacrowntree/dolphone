@@ -7,10 +7,10 @@
 //! a cellular one, so it gets the same screens, buttons, headsets, log and audio
 //! routes; only the commands that move it differ.
 //!
-//! It registers every two minutes and again whenever the machine's route to the
-//! internet changes address (see `REGISTER_EVERY` and `network_moved`), so calls
-//! keep arriving behind a mobile network's shared address and after moving between
-//! Wi-Fi and mobile data.
+//! It pings the provider every 25 s and registers again whenever the machine's
+//! route to the internet changes address or the machine wakes (see `KEEP_ALIVE`
+//! and `network_moved`), so calls keep arriving behind a mobile network's shared
+//! address and after moving between Wi-Fi and mobile data.
 //!
 //! The password lives in the accounts file there, 0600 in a 0700 directory, and is
 //! never sent over D-Bus. Anything could claim baresip's bus name, so phoned
@@ -178,7 +178,8 @@ pub fn test_audio() -> bool {
 }
 
 /// baresip's config, for the account and the audio devices of the moment.
-pub fn config(listen: &str) -> String {
+pub fn config(listen: &str, voicemail_notices: bool) -> String {
+    let mwi = if voicemail_notices { "module mwi.so\n" } else { "" };
     // The test's speaker is ALSA's null device, not aufile: baresip 1.1.0's
     // aufile player starts its thread before marking it running, so a player
     // freed at once (a short call, on a busy machine) is used after it is freed.
@@ -198,21 +199,31 @@ pub fn config(listen: &str) -> String {
          module stun.so\n\
          module ice.so\n\
          module srtp.so\n\
-         module mwi.so\n\
          module_app account.so\n\
          module_app menu.so\n\
          module_app ctrl_dbus.so\n\
          ctrl_dbus_use session\n\
-         {audio}"
+         {mwi}{audio}"
     )
 }
 
-/// How often to register, in seconds. baresip's default is an hour, but a mobile
-/// network shares one address among many phones (carrier-grade NAT) and forgets an
-/// idle mapping within minutes, after which calls to this phone stop arriving with
-/// no error. Registering again every two minutes keeps the mapping open. baresip
-/// 1.1.0 has no other keep-alive unless the provider supports SIP Outbound.
-pub const REGISTER_EVERY: u32 = 120;
+/// How often to ping the provider. A mobile network shares one address among many
+/// phones (carrier-grade NAT) and forgets an idle mapping, often within a minute,
+/// after which calls to this phone stop arriving with no error; registering is
+/// hourly. A SIP OPTIONS request (baresip's `options` command) goes out from the
+/// same SIP socket as the registration, so it keeps that mapping open. baresip
+/// 1.1.0 has no keep-alive of its own unless the provider supports SIP Outbound.
+pub const KEEP_ALIVE: Duration = Duration::from_secs(25);
+
+/// Where to send the keep-alive: the account's server (with its port and
+/// transport), or None for a local test account, which has nothing to keep open.
+pub fn keep_alive_target(account: &str) -> Option<String> {
+    let d = domain(account);
+    if d.is_empty() || d.starts_with("127.") || d.starts_with("localhost") {
+        return None;
+    }
+    Some(format!("sip:{}", phone_core::sip::split(account).1))
+}
 
 /// The accounts line: the address, its password, and how to register. Media is
 /// encrypted when the provider offers it.
@@ -226,30 +237,28 @@ pub fn account_line(account: &str, password: &str, auth_user: &str, proxy: &str,
     if valid_proxy(proxy) {
         line.push_str(&format!(";outbound=\"{proxy}\""));
     }
-    if register {
-        line.push_str(&format!(";regint={REGISTER_EVERY}"));
-    } else {
+    if !register {
         line.push_str(";regint=0");
     }
     line
 }
 
-/// The local address this machine reaches the internet from, or None with no
-/// route out. Connecting a UDP socket sends nothing; it only asks the kernel
+/// The local IPv4 address this machine reaches the internet from, or None with
+/// no route out. Connecting a UDP socket sends nothing; it only asks the kernel
 /// which route and address it would use. A change means a new network (Wi-Fi to
 /// mobile data, a new address on either), where the registration still points at
-/// the old address and calls stop arriving until baresip registers again.
+/// the old address and calls stop arriving until baresip registers again. IPv4
+/// only: baresip listens on 0.0.0.0, so an IPv6 address (and its rotating privacy
+/// addresses) would only restart it for nothing.
 pub fn route_address() -> Option<std::net::IpAddr> {
-    let probe = |bind: &str, to: &str| {
-        let s = std::net::UdpSocket::bind(bind).ok()?;
-        s.connect(to).ok()?;
-        s.local_addr().ok().map(|a| a.ip())
-    };
-    probe("0.0.0.0:0", "1.1.1.1:53").or_else(|| probe("[::]:0", "[2606:4700:4700::1111]:53"))
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("1.1.1.1:53").ok()?;
+    s.local_addr().ok().map(|a| a.ip())
 }
 
 /// Whether to start baresip again for a network change: the address moved, and no
-/// SIP call would be cut off (baresip 1.1.0 cannot move a call to a new address).
+/// SIP call would be cut off (a restart ends baresip's calls; its own check, every
+/// 60 s, re-INVITEs a live call to the new address instead).
 pub fn should_reregister(
     registered_from: Option<std::net::IpAddr>,
     now: Option<std::net::IpAddr>,
@@ -278,6 +287,18 @@ pub fn parse_event(json: &str) -> Option<CallEvent> {
         incoming: s("direction") == "incoming",
         param: s("param"),
     })
+}
+
+/// New voicemails in an `MWI_NOTIFY` event: ctrl_dbus sends every event's details
+/// as JSON, with the provider's message-summary body in "param".
+pub fn voicemails_from_event(json: &str) -> u32 {
+    parse_event(json).map(|e| phone_core::sip::new_voicemails(&e.param)).unwrap_or(0)
+}
+
+/// Why registering failed, in words, from a `REGISTER_FAIL` event's JSON (its
+/// "param" is the SIP reply or the error).
+pub fn failure_from_event(json: &str) -> String {
+    phone_core::sip::explain(&parse_event(json).map(|e| e.param).unwrap_or_else(|| json.to_string()))
 }
 
 /// How a call that never connected ended, from the SIP reason baresip reports.
@@ -407,7 +428,7 @@ pub async fn run(phone: Arc<Phone>, changed: Arc<tokio::sync::Notify>) {
         match start(&phone, &account).await {
             Ok(child_pid) => {
                 let settings_changed = tokio::select! {
-                    _ = follow(&phone, child_pid) => {
+                    _ = follow(&phone, child_pid, keep_alive_target(&account)) => {
                         tracing::warn!("baresip stopped; starting it again");
                         false
                     }
@@ -451,7 +472,8 @@ async fn start(phone: &Arc<Phone>, account: &str) -> Result<u32, String> {
     // A local test account (sip:me@127.0.0.1) has nothing to register with.
     let local = domain(account).starts_with("127.") || domain(account).starts_with("localhost");
     let listen = std::env::var("DOLPHONE_SIP_LISTEN").unwrap_or_else(|_| "0.0.0.0:5060".into());
-    std::fs::write(d.join("config"), config(&listen)).map_err(|e| e.to_string())?;
+    let notices = phone.flag(phone_api::keys::SIP_VOICEMAIL_NOTICES);
+    std::fs::write(d.join("config"), config(&listen, notices)).map_err(|e| e.to_string())?;
     let accounts = d.join("accounts");
     let proxy = phone.setting(phone_api::keys::SIP_PROXY);
     let auth_user = phone.setting(phone_api::keys::SIP_AUTH_USER);
@@ -499,22 +521,29 @@ async fn start(phone: &Arc<Phone>, account: &str) -> Result<u32, String> {
 }
 
 /// Wait until the machine reaches the internet from a different address than
-/// `from`, at a moment no SIP call is live. Looked at every 5 s: a stat-like
-/// syscall, no packets.
+/// `from`, at a moment no SIP call exists. Looked at every 5 s (a few socket
+/// syscalls, no packets), and the new address must hold on two looks in a row: a call that
+/// arrives as the network moves has been taken on by then, so it is seen.
 async fn network_moved(phone: &Arc<Phone>, from: Option<std::net::IpAddr>) {
     let mut tick = tokio::time::interval(Duration::from_secs(5));
     tick.tick().await;
+    let mut seen = None;
     loop {
         tick.tick().await;
         let now = route_address();
-        if should_reregister(from, now, phone.has_sip_call().await) {
+        if !should_reregister(from, now, phone.has_sip_call().await) {
+            seen = None;
+            continue;
+        }
+        if seen == Some(now) {
             return;
         }
+        seen = Some(now);
     }
 }
 
 /// Pass baresip's events on until it goes away.
-async fn follow(phone: &Arc<Phone>, pid: u32) {
+async fn follow(phone: &Arc<Phone>, pid: u32, ping: Option<String>) {
     let p = match phone.sip.proxy().await {
         Ok(p) => p,
         Err(e) => return tracing::warn!("SIP: no proxy for baresip: {e}"),
@@ -529,6 +558,7 @@ async fn follow(phone: &Arc<Phone>, pid: u32) {
         Err(e) => return tracing::warn!("SIP: could not follow baresip's messages: {e}"),
     };
     let mut alive = tokio::time::interval(Duration::from_secs(5));
+    let mut pinged = std::time::Instant::now();
     loop {
         tokio::select! {
             Some(sig) = events.next() => {
@@ -539,11 +569,13 @@ async fn follow(phone: &Arc<Phone>, pid: u32) {
                 tracing::debug!(kind = a.kind, "baresip event");
                 match a.kind {
                     "REGISTER_OK" => {
-                        phone.sip.set_status("registered");
-                        phone.status_changed().await;
+                        if !phone.sip.registered() {
+                            phone.sip.set_status("registered");
+                            phone.status_changed().await;
+                        }
                     }
                     "MWI_NOTIFY" => {
-                        let n = parse_event(a.param).map(|e| phone_core::sip::new_voicemails(&e.param)).unwrap_or(0);
+                        let n = voicemails_from_event(a.param);
                         let was = phone.sip.voicemail.swap(n, std::sync::atomic::Ordering::SeqCst);
                         if was != n {
                             tracing::info!(new = n, "voicemail waiting");
@@ -551,7 +583,7 @@ async fn follow(phone: &Arc<Phone>, pid: u32) {
                         }
                     }
                     "REGISTER_FAIL" => {
-                        phone.sip.set_status(&format!("failed: {}", phone_core::sip::explain(a.param)));
+                        phone.sip.set_status(&format!("failed: {}", failure_from_event(a.param)));
                         phone.status_changed().await;
                     }
                     _ => {
@@ -569,6 +601,16 @@ async fn follow(phone: &Arc<Phone>, pid: u32) {
                 }
             }
             _ = alive.tick() => {
+                if let Some(target) = ping.as_ref().filter(|_| pinged.elapsed() >= KEEP_ALIVE) {
+                    pinged = std::time::Instant::now();
+                    // Its own task: a slow answer must not hold up call events.
+                    let (phone, cmd) = (phone.clone(), format!("options {target}"));
+                    tokio::spawn(async move {
+                        if let Err(e) = phone.sip.invoke(&cmd).await {
+                            tracing::debug!("SIP keep-alive: {e}");
+                        }
+                    });
+                }
                 // Reap it to know: a crashed baresip that nobody waits on is a
                 // zombie, and a zombie still has its /proc entry.
                 let gone = match phone.sip.child.lock() {
@@ -641,11 +683,33 @@ mod tests {
     fn the_password_cannot_change_the_account_line() {
         let l = account_line("sip:me@x", "pw;regint=0>\nsip:evil", "", "", true);
         assert!(!l.contains('\n'));
-        assert_eq!(l.matches(';').count(), 4, "only phoned's own parameters: {l}");
-        assert!(l.ends_with(&format!(";regint={REGISTER_EVERY}")), "{l}");
+        assert_eq!(l.matches(';').count(), 3, "only phoned's own parameters: {l}");
+        assert!(!l.contains(";regint"), "a real account registers on baresip's hour: {l}");
         let l = account_line("sip:me@x", "pw", "auth id;regint=0>", "", true);
-        assert!(l.contains(";auth_user=authidregint=0;"), "the auth username cannot add parameters either: {l}");
+        assert!(l.ends_with(";auth_user=authidregint=0"), "the auth username cannot add parameters either: {l}");
         assert!(account_line("sip:me@127.0.0.1", "", "", "", false).ends_with(";regint=0"));
+    }
+
+    #[test]
+    fn keep_alive_goes_to_the_server() {
+        assert_eq!(keep_alive_target("sip:me@voip.example.net").as_deref(), Some("sip:voip.example.net"));
+        assert_eq!(
+            keep_alive_target("sip:me@voip.example.net:5061;transport=tls").as_deref(),
+            Some("sip:voip.example.net:5061;transport=tls")
+        );
+        assert_eq!(keep_alive_target("sip:me@127.0.0.1:5072"), None, "the local test account");
+        assert!(!config("0.0.0.0:5060", false).contains("mwi"), "voicemail notices are opt-in");
+        assert!(config("0.0.0.0:5060", true).contains("module mwi.so"));
+    }
+
+    #[test]
+    fn events_carry_json() {
+        // As baresip 1.1.0's ctrl_dbus sends them (event_encode_dict).
+        let mwi = r#"{"type":"MWI_NOTIFY","class":"mwi","accountaor":"sip:me@x","param":"Messages-Waiting: yes\r\nVoice-Message: 2/5 (0/0)\r\n"}"#;
+        assert_eq!(voicemails_from_event(mwi), 2);
+        assert_eq!(voicemails_from_event("not json"), 0);
+        let fail = r#"{"type":"REGISTER_FAIL","class":"register","accountaor":"sip:me@x","param":"401 Unauthorized"}"#;
+        assert_eq!(failure_from_event(fail), "wrong username or password");
     }
 
     #[test]

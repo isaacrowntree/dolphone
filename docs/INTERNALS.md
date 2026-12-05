@@ -66,19 +66,27 @@ choice (always, or only with no mobile signal).
 
 Keeping calls arriving:
 
-- **Registers every 2 minutes** (`regint=120`; baresip's default is an hour). A
-  mobile network's shared address (carrier-grade NAT) forgets an idle mapping within
-  minutes, after which incoming calls stop with no error. baresip 1.1.0 has no other
-  keep-alive unless the provider supports SIP Outbound.
+- **Pings the provider every 25 s** (a SIP OPTIONS, baresip's `options` command, from
+  the same SIP socket as the registration). A mobile network's shared address
+  (carrier-grade NAT) forgets an idle mapping, often within a minute, after which
+  incoming calls stop with no error. Registering stays at baresip's hour. The local
+  test account (127.0.0.1) neither pings nor registers (`regint=0`).
 - **Registers again on a new network.** Every 5 s phoned asks the kernel which local
   address reaches the internet (a connected UDP socket, no packets sent). When it
-  changes (Wi-Fi to mobile data, a new address) baresip is restarted, unless a SIP call
-  is live: baresip 1.1.0 cannot move a call to a new address.
-- **Registers again after sleep** (logind's `PrepareForSleep`), when no SIP call exists.
-- **Voicemail waiting:** baresip's `mwi` module subscribes to the provider's
-  message-summary after registering; phoned reads the new count from `MWI_NOTIFY`
-  (`Voice-Message: new/old`) into `ModemStatus.voicemail`, shown on the Dialer's home
-  line ("1 new voicemail").
+  changes (Wi-Fi to mobile data, a new address) and holds for two looks, baresip is
+  restarted, unless a SIP call is ringing, live or starting (a restart ends calls;
+  baresip's own check, every 60 s, re-INVITEs a live one instead). IPv4 only, as
+  baresip listens on 0.0.0.0.
+- **Registers again after sleep** (logind's `PrepareForSleep`): baresip is restarted,
+  unless a SIP call exists. Each restart clears the voicemail count until the
+  provider's next notice.
+- **Voicemail waiting**, opt-in (Settings > Calls over the internet > Voicemail
+  alerts, `sip_voicemail_notices`): baresip's `mwi` module subscribes to the
+  provider's message-summary after registering. Off by default because in baresip
+  1.1.0 a refused subscription is asked again on every registration, and one failing
+  at the network can repeat at once; phoned reads the new count from `MWI_NOTIFY`
+  (`Voice-Message: new/old`) into `ModemStatus.voicemail`, shown on the panel Dialer's
+  home line ("1 new voicemail") and by `phonectl status`.
 - **Auth username** (`sip_auth_user`) for providers that check the password against an
   ID other than the account's.
 

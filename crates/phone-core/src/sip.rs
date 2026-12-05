@@ -34,9 +34,10 @@ pub fn join(user: &str, server: &str) -> Option<String> {
 }
 
 /// An auth username as typed (some providers call it the auth ID): no spaces, and
-/// nothing that would end or add to baresip's account line.
+/// nothing that would end or add to baresip's account line (`;`, `>`, `"`), or
+/// end the quoted username in the digest header (`\`).
 pub fn auth_user(typed: &str) -> String {
-    typed.chars().filter(|c| !c.is_whitespace() && !";>\"".contains(*c)).collect()
+    typed.chars().filter(|c| !c.is_whitespace() && !";>\"\\".contains(*c)).collect()
 }
 
 /// New voicemails in a provider's message-waiting notice (RFC 3842's
@@ -68,7 +69,6 @@ pub fn explain(reason: &str) -> String {
         401 | 403 | 407 => "wrong username or password".into(),
         404 => "the server does not know this username".into(),
         423 => "the server wants fewer registrations".into(),
-        488 | 606 => "the server refused the call's audio settings".into(),
         408 | 503 | 504 => "no answer from the server".into(),
         _ if lower.contains("timed out") || lower.contains("unreachable") || lower.contains("refused") => {
             "no answer from the server".into()
@@ -112,6 +112,7 @@ mod tests {
     fn auth_usernames_stay_in_their_field() {
         assert_eq!(auth_user(" 7001 "), "7001");
         assert_eq!(auth_user("7001;regint=0>"), "7001regint=0");
+        assert_eq!(auth_user("ab\\"), "ab", "a backslash would escape the digest's closing quote");
         assert_eq!(auth_user(""), "");
     }
 
@@ -123,7 +124,7 @@ mod tests {
         assert_eq!(explain("Connection timed out [110]"), "no answer from the server");
         assert_eq!(explain("Name or service not known"), "the server's name was not found");
         assert_eq!(explain("423 Interval Too Brief"), "the server wants fewer registrations");
-        assert_eq!(explain("488 Not Acceptable Here"), "the server refused the call's audio settings");
+        assert_eq!(explain("488 Not Acceptable Here"), "488 Not Acceptable Here");
         assert_eq!(explain("599 Something new"), "599 Something new");
     }
 }

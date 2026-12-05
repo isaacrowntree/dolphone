@@ -143,17 +143,20 @@ pub enum SipRow {
     /// The username the password belongs to, when the provider gives one apart
     /// from the account's (an "auth ID").
     AuthUser,
+    /// Ask the provider to say when voicemail is waiting.
+    Voicemail,
     Use,
     Status,
 }
 
-pub const SIP: [SipRow; 8] = [
+pub const SIP: [SipRow; 9] = [
     SipRow::Enabled,
     SipRow::User,
     SipRow::Password,
     SipRow::Server,
     SipRow::Proxy,
     SipRow::AuthUser,
+    SipRow::Voicemail,
     SipRow::Use,
     SipRow::Status,
 ];
@@ -237,6 +240,7 @@ pub fn all_flags() -> impl Iterator<Item = (&'static str, &'static str)> {
     CALL_FLAGS.iter().chain(TEXT_FLAGS.iter()).chain(ALERT_FLAGS.iter()).map(|f| f.1).chain([
         keys::VIBRATE,
         keys::SIP_ENABLED,
+        keys::SIP_VOICEMAIL_NOTICES,
         keys::KDECONNECT,
     ])
 }
@@ -578,6 +582,7 @@ impl Model {
                     SipRow::Password if open => vec![Action::EditText(Field::SipPassword)],
                     SipRow::Proxy if open => vec![Action::EditText(Field::SipProxy)],
                     SipRow::AuthUser if open => vec![Action::EditText(Field::SipAuthUser)],
+                    SipRow::Voicemail if toggle => self.toggle(keys::SIP_VOICEMAIL_NOTICES),
                     SipRow::Use if toggle => {
                         self.sip_use = if self.sip_use == "always" { "fallback".into() } else { "always".into() };
                         vec![Action::Set(keys::SIP_USE.0, self.sip_use.clone())]
@@ -1027,6 +1032,8 @@ mod tests {
             vec![Action::Set("sip_auth_user", "7001x".into())],
             "an auth username cannot add to baresip's account line"
         );
+        m.key(Input::Down);
+        assert_eq!(m.key(Input::Run), vec![Action::Set("sip_voicemail_notices", "true".into())]);
         m.key(Input::Down);
         assert_eq!(m.key(Input::Right), vec![Action::Set("sip_use", "always".into())]);
         m.setting("sip_account", "sip:alex@voip.example.net;transport=tls");

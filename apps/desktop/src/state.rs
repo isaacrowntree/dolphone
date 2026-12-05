@@ -1665,6 +1665,7 @@ pub fn wire(ui: &AppWindow) {
             };
             let (password, proxy) = (password.to_string(), proxy.trim().to_string());
             let auth_user = phone_core::sip::auth_user(&auth_user);
+            a.ui.set_sip_auth_user(auth_user.as_str().into());
             a.sip_always = always;
             a.ui.set_sip_password("".into());
             if !password.is_empty() {

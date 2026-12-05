@@ -622,6 +622,7 @@ pub fn items(m: &Model) -> (Vec<ListItem>, String, [&'static str; 5]) {
                         "Auth username",
                         &if m.sip_auth_user.is_empty() { "Same".into() } else { font::fit(&m.sip_auth_user, 110) },
                     ),
+                    SipRow::Voicemail => toggle("Voicemail alerts", m.flag(phone_api::keys::SIP_VOICEMAIL_NOTICES)),
                     SipRow::Use => adjust("Use it", if m.sip_use == "always" { "Always" } else { "No signal" }),
                     // What went wrong gets the whole line: it is what to fix.
                     SipRow::Status => ListItem {
