@@ -14,13 +14,14 @@ publish = false
 [features]
 default = ["device"]
 # The motor and the touchpad, read straight from evdev on the device.
-device = ["flipctl-app/device"]
+device = ["flipctl-app/device", "dolphone-panel/device"]
 
 [dependencies]
 flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint" }
 slint = { version = "1.17", default-features = false, features = ["compat-1-2", "backend-winit-wayland", "renderer-software", "std"] }
 phone-api = { path = "../../crates/phone-api" }
 phone-bus = { path = "../../crates/phone-bus" }
+dolphone-panel = { path = "../panel" }
 phone-core = { path = "../../crates/phone-core", default-features = false }
 
 [dev-dependencies]

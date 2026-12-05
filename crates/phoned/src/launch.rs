@@ -3,7 +3,6 @@
 //! On the panel that is `flipctl open <bundle>`, which starts the Dialer or brings
 //! it to the front. On a desktop it is the desktop app, started from a notification.
 
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -54,40 +53,4 @@ pub fn desktop(args: &[&str]) {
     }
 }
 
-/// `~/Apps/<stem>*.AppImage`, or one folder down (the Apps list groups by folder).
-pub fn find_bundle(stem: &str) -> Option<PathBuf> {
-    let apps = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Apps"))?;
-    search(&apps, stem, 1)
-}
-
-fn search(dir: &Path, stem: &str, depth: u32) -> Option<PathBuf> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.filter_map(|e| e.ok().map(|e| e.path())).collect();
-    entries.sort();
-    for p in &entries {
-        let name = p.file_name()?.to_string_lossy();
-        if p.is_file() && name.starts_with(stem) && name.ends_with(".AppImage") {
-            return Some(p.clone());
-        }
-    }
-    if depth > 0 {
-        for p in entries.iter().filter(|p| p.is_dir()) {
-            if let Some(found) = search(p, stem, depth - 1) {
-                return Some(found);
-            }
-        }
-    }
-    None
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn finds_in_a_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("Phone")).unwrap();
-        std::fs::write(dir.path().join("Phone/dolphone-dialer-aarch64.fap.AppImage"), b"").unwrap();
-        let found = super::search(dir.path(), "dolphone-dialer", 1).unwrap();
-        assert!(found.ends_with("Phone/dolphone-dialer-aarch64.fap.AppImage"));
-        assert!(super::search(dir.path(), "dolphone-dialer", 0).is_none());
-    }
-}
+use phone_core::paths::find_bundle;

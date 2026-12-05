@@ -4,7 +4,6 @@ mod model;
 mod pictures;
 mod view;
 
-use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -12,7 +11,7 @@ use flipctl_app::keyboard::{Exit, TextInput};
 use flipctl_app::Key;
 use model::{Action, Input, Model, Writing};
 use phone_bus::{Bus, Event};
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
@@ -24,16 +23,13 @@ struct App {
     /// flipctl's own keyboard, lent over the app for a number or a search, until it
     /// answers. A text's body (with its segment counter) and the PIN (starred) stay
     /// on Dolphone's.
-    lent: Option<(Writing, flipctl_app::Typing)>,
+    lent: panel::Lent<Writing>,
+    /// The machine around Messages: flipctl, or a plain window.
+    host: Box<dyn panel::Host>,
     frame: u32,
-    #[cfg(feature = "device")]
-    motor: Option<flipctl_app::Haptic>,
+    motor: panel::Vibration<Box<dyn panel::Motor>>,
     /// phoned's ringer: on Silent a text arrives without a buzz.
     ringer: String,
-    /// The vibration being played, and the timer for its next pulse (running
-    /// only while there is one).
-    player: phone_bus::haptics::Player,
-    haptics: slint::Timer,
     /// When the contacts directory was last looked at, and how it looked.
     contacts_checked: Instant,
     contacts_stamp: Option<(SystemTime, usize)>,
@@ -47,22 +43,7 @@ struct App {
     drawn_minute: i64,
 }
 
-thread_local! {
-    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-}
-
-fn with_app(f: impl FnOnce(&mut App)) {
-    APP.with(|a| {
-        if let Some(app) = a.borrow_mut().as_mut() {
-            f(app);
-        }
-    });
-}
-
-/// Whether flipctl hosts this app, so has a keyboard to lend.
-fn hosted() -> bool {
-    std::env::var_os("FLIPCTL_SOCKET").is_some()
-}
+panel::slot!(App);
 
 /// The keyboard's title for what is being written.
 fn title_for(model: &Model, what: &Writing) -> String {
@@ -84,31 +65,16 @@ fn handoff() -> PathBuf {
 const KEYBOARD_TICK: Duration = Duration::from_millis(100);
 const IDLE_TICK: Duration = Duration::from_secs(1);
 
-/// Whether this window has the keyboard, which is how flipctl marks the app in
-/// front. Slint's public API does not say; the window's own state does, and the
-/// lock file pins the Slint it belongs to. A window never once told it is active
-/// (a compositor that does not say) counts as in front, so nothing that used to
-/// work goes quiet.
-fn window_focused(ui: &AppWindow) -> bool {
-    use slint::ComponentHandle;
-    thread_local! {
-        static EVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    let active = slint::private_unstable_api::re_exports::WindowInner::from_pub(ui.window()).active();
-    EVER.with(|ever| {
-        ever.set(ever.get() || active);
-        active || !ever.get()
-    })
-}
-
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let region = phone_core::number::DEFAULT_REGION.to_string();
     let book = phone_core::contacts::Book::load(&phone_core::store::contacts_dir(), &region);
     let bus = Bus::start(|e| {
-        let _ = slint::invoke_from_event_loop(move || with_app(|app| app.event(e)));
+        let _ = slint::invoke_from_event_loop(move || {
+            with_app(|app| app.event(e));
+        });
     });
-    APP.with(|a| *a.borrow_mut() = Some(App::new(ui.clone_strong(), Model::new(&region, book), bus)));
+    set_app(App::new(ui.clone_strong(), Model::new(&region, book), bus, panel::host(), panel::Vibration::open()));
     with_app(|app| {
         app.reload();
         app.check_handoff();
@@ -117,15 +83,13 @@ fn main() -> Result<(), slint::PlatformError> {
 
     #[cfg(feature = "device")]
     let mut pad = flipctl_app::TouchpadSource::open().ok();
-    let tick = std::rc::Rc::new(slint::Timer::default());
-    let timer = std::rc::Rc::downgrade(&tick);
-    tick.start(slint::TimerMode::Repeated, IDLE_TICK, move || {
+    let tick = panel::Tick::start(IDLE_TICK, move |pace| {
         with_app(|app| {
             app.frame = app.frame.wrapping_add(1);
             // flipctl's keyboard may hold the panel while it is up, so its answer
             // is looked for whether or not this window is in front.
             app.lent_answer();
-            let focused = window_focused(&app.ui);
+            let focused = panel::in_front(app.ui.window());
             let refocused = focused && !app.focused;
             app.focused = focused;
             let typing = focused && app.kb.is_some();
@@ -138,9 +102,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 while let Some(t) = pad.poll() {
                     let Some((_, field)) = app.kb.as_mut().filter(|_| typing) else { continue };
                     if field.touch(t) {
-                        if let Some(m) = app.motor.as_mut() {
-                            m.play(3, 8);
-                        }
+                        app.motor.buzz(8);
                     }
                 }
             }
@@ -160,24 +122,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.draw();
             }
             // Quick too while flipctl's keyboard is lent, so its answer shows at once.
-            let want = if typing || app.lent.is_some() { KEYBOARD_TICK } else { IDLE_TICK };
-            if let Some(t) = timer.upgrade().filter(|t| t.interval() != want) {
-                t.set_interval(want);
-            }
+            pace.set(if typing || app.lent.waiting() { KEYBOARD_TICK } else { IDLE_TICK });
         });
     });
 
     // A key can open the keyboard, which wants the quick tick straight away.
-    let pace = std::rc::Rc::downgrade(&tick);
+    let pace = tick.pace();
     let key = move |key: Option<Key>, text: &str, down: bool| -> bool {
-        let mut used = true;
-        let mut typing = false;
-        with_app(|app| {
-            used = app.key(key, text, down);
-            typing = app.kb.is_some() || app.lent.is_some();
-        });
-        if let Some(t) = pace.upgrade().filter(|t| typing && t.interval() != KEYBOARD_TICK) {
-            t.set_interval(KEYBOARD_TICK);
+        let (used, typing) =
+            with_app(|app| (app.key(key, text, down), app.kb.is_some() || app.lent.waiting())).unwrap_or((true, false));
+        if typing {
+            pace.set(KEYBOARD_TICK);
         }
         used
     };
@@ -201,19 +156,23 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 
 impl App {
-    fn new(ui: AppWindow, model: Model, bus: Bus) -> Self {
+    fn new(
+        ui: AppWindow,
+        model: Model,
+        bus: Bus,
+        host: Box<dyn panel::Host>,
+        motor: panel::Vibration<Box<dyn panel::Motor>>,
+    ) -> Self {
         Self {
             ui,
             model,
             bus,
             kb: None,
-            lent: None,
+            lent: Default::default(),
+            host,
             frame: 0,
-            #[cfg(feature = "device")]
-            motor: flipctl_app::Haptic::open().ok(),
+            motor,
             ringer: "ring".into(),
-            player: Default::default(),
-            haptics: slint::Timer::default(),
             contacts_checked: Instant::now(),
             contacts_stamp: phone_bus::files::stamp(&phone_core::store::contacts_dir()),
             handoff: handoff(),
@@ -292,8 +251,7 @@ impl App {
     /// flipctl's answer from its keyboard, once there is one; Dolphone's own
     /// keyboard if flipctl could not lend one.
     fn lent_answer(&mut self) {
-        let Some(answer) = self.lent.as_ref().and_then(|(_, t)| t.take()) else { return };
-        let Some((what, _)) = self.lent.take() else { return };
+        let Some((what, answer)) = self.lent.answer() else { return };
         match answer {
             Ok(text) => {
                 let a = self.model.written(what, text);
@@ -390,9 +348,7 @@ impl App {
             Event::MessageAdded(m) => {
                 // Two short, as the Dialer buzzes for a text, and not on Silent.
                 if m.direction == 0 && self.ringer != "silent" {
-                    self.player.start(phone_bus::haptics::TEXT);
-                    self.haptics.stop();
-                    self.step_buzz();
+                    self.motor.play(phone_bus::haptics::TEXT);
                 }
                 actions = self.model.message_added(m);
             }
@@ -438,8 +394,11 @@ impl App {
                 Action::SendMms(to, body, files) => self.bus.send_mms(to, body, files),
                 // Two folders' listings and a stat each: quick enough to wait for.
                 Action::Pictures => self.model.set_pictures(pictures::list(&pictures::folders())),
-                Action::Write(what @ (Writing::To | Writing::Search), text) if hosted() => {
-                    self.lent = Some((what.clone(), flipctl_app::type_text(&title_for(&self.model, &what), &text)));
+                Action::Write(what @ (Writing::To | Writing::Search), text) => {
+                    let title = title_for(&self.model, &what);
+                    if let Err(what) = self.lent.ask(&*self.host, what, &title, &text) {
+                        self.own_keyboard(what, &text);
+                    }
                 }
                 Action::Write(what, text) => self.own_keyboard(what, &text),
                 Action::Unlock(pin) => self.bus.unlock(pin),
@@ -464,21 +423,6 @@ impl App {
                     let _ = slint::quit_event_loop();
                 }
             }
-        }
-    }
-
-    /// Play the pattern's next pulse, and set the timer for the one after, if
-    /// there is one.
-    fn step_buzz(&mut self) {
-        let Some((on, wait)) = self.player.pulse() else { return };
-        #[cfg(feature = "device")]
-        if let Some(m) = self.motor.as_mut() {
-            // Effect 3 is the driver's plain buzz; the length is ours.
-            m.play(3, on);
-        }
-        let _ = on;
-        if let Some(wait) = wait {
-            self.haptics.start(slint::TimerMode::SingleShot, wait, || with_app(App::step_buzz));
         }
     }
 
@@ -815,10 +759,15 @@ mod tests {
                 let _ = tx.send(e);
             });
             let model = Model::new("AU", phone_core::contacts::Book::load(&phone_core::store::contacts_dir(), "AU"));
-            let app = App::new(AppWindow::new().expect("window"), model, bus);
-            // The live test leaves the motor alone.
-            #[cfg(feature = "device")]
-            let app = App { motor: None, ..app };
+            // A plain window with no motor: the live test types on Dolphone's
+            // keyboard and leaves the motor alone.
+            let app = App::new(
+                AppWindow::new().expect("window"),
+                model,
+                bus,
+                Box::new(panel::Window),
+                panel::Vibration::new(Box::new(panel::NoMotor)),
+            );
             let mut l = Self { app, rx };
             l.until("phoned connects", |a| a.model.connected);
             Some(l)

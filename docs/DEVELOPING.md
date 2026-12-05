@@ -54,7 +54,7 @@ fake-mm is close enough to ModemManager that `mmcli -m 0`, `mmcli -m 0
 | | Workspace | Build output (in the dev machine) |
 |---|---|---|
 | `crates/*`, `apps/desktop` | the root `Cargo.toml` | `$CARGO_TARGET_DIR` (`~/dolphone-target` in the scripts) |
-| `apps/dialer`, `apps/messages`, `apps/settings` | each its own (they link flipctl-app for the panel) | `~/dolphone-apps-target`, or `~/dolphone-target/apps` from `bundle.sh` |
+| `apps/dialer`, `apps/messages`, `apps/settings`, `apps/panel` | each its own (they link flipctl-app for the panel) | `~/dolphone-apps-target`, or `~/dolphone-target/apps` from `bundle.sh` |
 
 So `cargo fmt`, `clippy` and `test` at the root do not reach the panel apps: run them
 in each `apps/<app>` too (CONTRIBUTING has the list). Set `CARGO_TARGET_DIR` in the

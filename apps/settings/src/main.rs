@@ -2,7 +2,6 @@
 
 mod model;
 
-use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
 use flipctl_app::keyboard::{Exit, TextInput};
@@ -12,7 +11,7 @@ use model::{
     TEXT_FLAGS,
 };
 use phone_bus::{Bus, Event};
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
@@ -25,51 +24,41 @@ struct App {
     kb: Option<(Field, TextInput)>,
     /// flipctl's own keyboard, lent over the app for a setting that is neither a
     /// secret nor a PIN, until it answers.
-    lent: Option<(Field, flipctl_app::Typing)>,
+    lent: panel::Lent<Field>,
+    /// The machine around Phone Settings: flipctl, or a plain window.
+    host: Box<dyn panel::Host>,
     /// Whether the window had the keyboard at the last tick, and when the
     /// Bluetooth list was last asked for.
     focused: bool,
     bt_asked: Instant,
 }
 
-thread_local! {
-    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-}
-
-fn with_app(f: impl FnOnce(&mut App)) {
-    APP.with(|a| {
-        if let Some(app) = a.borrow_mut().as_mut() {
-            f(app);
-        }
-    });
-}
+panel::slot!(App);
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let bus = Bus::start(|e| {
-        let _ = slint::invoke_from_event_loop(move || with_app(|app| app.event(e)));
+        let _ = slint::invoke_from_event_loop(move || {
+            with_app(|app| app.event(e));
+        });
     });
-    APP.with(|a| *a.borrow_mut() = Some(App::new(ui.clone_strong(), bus)));
+    set_app(App::new(ui.clone_strong(), bus, panel::host()));
     with_app(|app| {
         app.refresh(Page::Main);
         app.draw();
     });
-    let tick = std::rc::Rc::new(slint::Timer::default());
-    let timer = std::rc::Rc::downgrade(&tick);
-    tick.start(slint::TimerMode::Repeated, KEYBOARD_TICK, move || {
+    let tick = panel::Tick::start(KEYBOARD_TICK, move |pace| {
         with_app(|app| {
             app.frame = app.frame.wrapping_add(1);
             // flipctl's keyboard may hold the panel while it is up, so its answer
             // is looked for whether or not this window is in front.
             app.lent_answer();
-            let focused = window_focused(&app.ui);
+            let focused = panel::in_front(app.ui.window());
             let refocused = focused && !app.focused;
             app.focused = focused;
-            if !focused && app.lent.is_none() {
+            if !focused && !app.lent.waiting() {
                 // In the background: nothing to show and nobody to show it to.
-                if let Some(t) = timer.upgrade().filter(|t| t.interval() != IDLE_TICK) {
-                    t.set_interval(IDLE_TICK);
-                }
+                pace.set(IDLE_TICK);
                 return;
             }
             // A Bluetooth scan fills the list as it goes.
@@ -83,23 +72,16 @@ fn main() -> Result<(), slint::PlatformError> {
             if app.kb.is_some() || refocused {
                 app.draw();
             }
-            let want = if app.kb.is_some() || app.lent.is_some() { KEYBOARD_TICK } else { IDLE_TICK };
-            if let Some(t) = timer.upgrade().filter(|t| t.interval() != want) {
-                t.set_interval(want);
-            }
+            pace.set(if app.kb.is_some() || app.lent.waiting() { KEYBOARD_TICK } else { IDLE_TICK });
         });
     });
     // A key can open the keyboard, which wants the quick tick straight away.
-    let pace = std::rc::Rc::downgrade(&tick);
+    let pace = tick.pace();
     let key = std::rc::Rc::new(move |key: Option<Key>, text: &str, down: bool| -> bool {
-        let mut used = true;
-        let mut want = false;
-        with_app(|app| {
-            used = app.key(key, text, down);
-            want = app.kb.is_some() || app.lent.is_some();
-        });
-        if let Some(t) = pace.upgrade().filter(|t| want && t.interval() != KEYBOARD_TICK) {
-            t.set_interval(KEYBOARD_TICK);
+        let (used, typing) =
+            with_app(|app| (app.key(key, text, down), app.kb.is_some() || app.lent.waiting())).unwrap_or((true, false));
+        if typing {
+            pace.set(KEYBOARD_TICK);
         }
         used
     });
@@ -119,35 +101,13 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.run()
 }
 
-/// Whether flipctl hosts this app, so has a keyboard to lend.
-fn hosted() -> bool {
-    std::env::var_os("FLIPCTL_SOCKET").is_some()
-}
-
 /// The tick while the keyboard is up (its caret blinks on a 1 s cycle), and
 /// otherwise.
 const KEYBOARD_TICK: Duration = Duration::from_millis(200);
 const IDLE_TICK: Duration = Duration::from_secs(1);
 
-/// Whether this window has the keyboard, which is how flipctl marks the app in
-/// front. Slint's public API does not say; the window's own state does, and the
-/// lock file pins the Slint it belongs to. A window never once told it is active
-/// (a compositor that does not say) counts as in front, so nothing that used to
-/// work goes quiet.
-fn window_focused(ui: &AppWindow) -> bool {
-    use slint::ComponentHandle;
-    thread_local! {
-        static EVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    let active = slint::private_unstable_api::re_exports::WindowInner::from_pub(ui.window()).active();
-    EVER.with(|ever| {
-        ever.set(ever.get() || active);
-        active || !ever.get()
-    })
-}
-
 impl App {
-    fn new(ui: AppWindow, bus: Bus) -> Self {
+    fn new(ui: AppWindow, bus: Bus, host: Box<dyn panel::Host>) -> Self {
         Self {
             ui,
             model: Model::default(),
@@ -155,7 +115,8 @@ impl App {
             frame: 0,
             kb: None,
             focused: true,
-            lent: None,
+            lent: Default::default(),
+            host,
             bt_asked: Instant::now(),
         }
     }
@@ -209,8 +170,7 @@ impl App {
     /// flipctl's answer from its keyboard, once there is one: the setting on Done,
     /// nothing on Cancel, and Dolphone's own keyboard if flipctl could not lend one.
     fn lent_answer(&mut self) {
-        let Some(answer) = self.lent.as_ref().and_then(|(_, t)| t.take()) else { return };
-        let Some((f, _)) = self.lent.take() else { return };
+        let Some((f, answer)) = self.lent.answer() else { return };
         match answer {
             Ok(text) => {
                 let a = self.model.written(f, text);
@@ -468,10 +428,13 @@ impl App {
                 }),
                 // A setting anyone may see is typed on flipctl's own keyboard. A
                 // secret or a PIN stays on Dolphone's, which stars what is typed.
-                Action::EditText(f) if f.lendable() && hosted() => {
-                    self.lent = Some((f, flipctl_app::type_text(f.title(), &self.model.field_text(f))));
+                Action::EditText(f) => {
+                    let text = self.model.field_text(f);
+                    let lent = f.lendable() && self.lent.ask(&*self.host, f, f.title(), &text).is_ok();
+                    if !lent {
+                        self.own_keyboard(f, &text);
+                    }
                 }
-                Action::EditText(f) => self.own_keyboard(f, &self.model.field_text(f)),
                 Action::Wipe => self
                     .bus
                     .run(|c| async move { Ok(vec![Event::Placed { kind: "wipe", placed: c.settings.wipe().await? }]) }),
@@ -1164,7 +1127,7 @@ mod tests {
             let bus = Bus::start(move |e| {
                 let _ = tx.send(e);
             });
-            let app = App::new(AppWindow::new().expect("window"), bus);
+            let app = App::new(AppWindow::new().expect("window"), bus, Box::new(panel::Window));
             let mut l = Self { app, rx };
             // Connecting loads the settings; let all of it land before any key,
             // as a person would see the screen fill before pressing.

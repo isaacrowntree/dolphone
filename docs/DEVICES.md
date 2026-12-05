@@ -41,6 +41,26 @@ On the phones (PinePhone, Librem 5), stop callaudiod and GNOME Calls first: one
 program should own the modem's calls and texts, and the package conflicts with
 GNOME Calls and Chatty for that reason.
 
+## Where a difference between devices goes
+
+Three places, in this order of preference, so that a new device is a file or a
+few lines rather than a change through the apps:
+
+1. **Detected at run time**: the sound card, the modem's ports, whether FlipCTL is
+   there to lend a keyboard. Nothing to write.
+2. **A device profile** (below): the mixer, the jack, the LEDs, AT commands, which
+   front ends fit. A TOML file.
+3. **A `Host`** (`apps/panel/src/host.rs`), for how the panel apps meet the machine
+   around them: a keyboard to borrow, stepping out of the way, bringing another app
+   up. `Flipctl` is a Flipper One's panel; `Window` is an ordinary Wayland window on
+   anything else (a uConsole, a PinePhone, a laptop), chosen when an app starts. A
+   device that needs something neither does gets a third implementation there, and
+   the three apps pick it up unchanged. The motor is the same idea one level down
+   (`Motor`, in `apps/panel/src/motor.rs`).
+
+What a screen shows and what its keys do (each app's `model.rs` and `view.rs`) is
+the same on every device and never asks which one it is on.
+
 ## Adding a device
 
 Copy `generic.toml` (in `/usr/share/dolphone/devices/` once installed, or

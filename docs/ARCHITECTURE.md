@@ -12,6 +12,7 @@
 | `phonectl` | CLI | everything a front end can do, for scripts; `phonectl fake ...` plays the far end against fake-mm |
 | `fake-mm` | dev service | a ModemManager stand-in with one scriptable modem: calls, texts, delivery reports, cell broadcast, a SIM PIN, call waiting, conferences, AT commands as a Quectel answers them (refused without debug mode), a spare AT port as a pty, the cells it hears (GetCellInfo); and `fake-mmsd`, an mmsd-tng stand-in on the session bus |
 | `apps/dialer`, `apps/messages`, `apps/settings` | FlipCTL apps | the panel front ends (Wayland clients on flipctl's compositor, drawn with flipctl-app's widgets) |
+| `apps/panel` | library | what the three share around their screens: the `Host` they run on (FlipCTL's panel, or a plain window elsewhere), the motor, the lent keyboard, the tick |
 | `apps/desktop` | desktop app | the desktop-mode front end |
 
 ## Rules the design keeps

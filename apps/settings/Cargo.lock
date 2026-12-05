@@ -939,9 +939,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dolphone-panel"
+version = "0.1.0"
+dependencies = [
+ "flipctl-app",
+ "phone-bus",
+ "phone-core",
+ "slint",
+]
+
+[[package]]
 name = "dolphone-settings"
 version = "0.1.0"
 dependencies = [
+ "dolphone-panel",
  "flipctl-app",
  "phone-api",
  "phone-bus",

@@ -46,7 +46,7 @@ When `contract` fails:
 
 1. Read the listed commits against the table, and fix what moved.
 2. Move the three apps to the new commit:
-   `for a in dialer messages settings; do (cd apps/$a && cargo update -p flipctl-app -p flipper-ui -p flipper-tokens); done`
+   `for a in dialer messages settings panel; do (cd apps/$a && cargo update -p flipctl-app -p flipper-ui -p flipper-tokens); done`
 3. Run the unit tests, `scripts/e2e.sh` and `scripts/ui-e2e.sh` (DEVELOPING.md),
    and update the table's commit and rows.
 

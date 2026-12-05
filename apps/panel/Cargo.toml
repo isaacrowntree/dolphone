@@ -1,0 +1,24 @@
+# What the three panel apps share: the machine around them (the Host), the motor,
+# the lent keyboard and the tick. A library, linked by each app by path, so it
+# keeps its own workspace table as they do.
+[workspace]
+
+[package]
+name = "dolphone-panel"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "panel"
+
+[features]
+# The motor, through flipctl-app's evdev Haptic.
+device = ["flipctl-app/device"]
+
+[dependencies]
+flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint" }
+slint = { version = "1.17", default-features = false, features = ["compat-1-2", "std"] }
+phone-bus = { path = "../../crates/phone-bus" }
+phone-core = { path = "../../crates/phone-core", default-features = false }

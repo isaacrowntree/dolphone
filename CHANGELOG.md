@@ -23,6 +23,12 @@ Features:
   rather than copies of each, so FlipCTL's key rules reach them with a rebuild.
   What Dolphone relies on in FlipCTL, and what else it could take, is in
   docs/FLIPCTL.md.
+- One copy of what the three panel apps do around their screens (`apps/panel`):
+  the machine they run on is a `Host`, FlipCTL's panel or a plain Wayland window
+  on any other device, chosen at start; the motor, the lent keyboard, the tick and
+  which window is in front are written once, generic over the motor and what is
+  being typed. phoned and the Dialer find app bundles with one function
+  (`phone_core::paths::find_bundle`).
 - Less of FlipCTL's work done twice: Phone Settings' own field test is gone (the
   Modem page points to FlipCTL's 5G Modem app, which shows the cells, bands and
   each antenna; `phonectl cell` stays for scripts); a number, a search or a setting

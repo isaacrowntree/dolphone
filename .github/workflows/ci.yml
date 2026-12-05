@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [dialer, messages, settings]
+        app: [dialer, messages, settings, panel]
     steps:
       - name: System packages
         run: |

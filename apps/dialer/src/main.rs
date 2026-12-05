@@ -7,13 +7,12 @@
 mod model;
 mod view;
 
-use std::cell::RefCell;
 use std::time::{Duration, Instant, SystemTime};
 
 use flipctl_app::Key;
 use model::{Action, Buzz, Input, Model, Top};
 use phone_bus::{Bus, Event};
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
@@ -24,12 +23,9 @@ struct App {
     frame: u32,
     vibrate: bool,
     ringer: String,
-    #[cfg(feature = "device")]
-    motor: Option<flipctl_app::Haptic>,
-    /// A vibration pattern being played, and the timer that plays its next pulse.
-    /// The timer runs only while a pattern does.
-    player: phone_bus::haptics::Player,
-    haptics: slint::Timer,
+    /// The machine around the Dialer: flipctl, or a plain window.
+    host: Box<dyn panel::Host>,
+    motor: panel::Vibration<Box<dyn panel::Motor>>,
     last_ring_buzz: Instant,
     /// When the contacts directory was last looked at, and how it looked.
     contacts_checked: Instant,
@@ -44,24 +40,16 @@ struct App {
     first_load: Option<(bool, bool)>,
 }
 
-thread_local! {
-    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-}
-
-fn with_app(f: impl FnOnce(&mut App)) {
-    APP.with(|a| {
-        if let Some(app) = a.borrow_mut().as_mut() {
-            f(app);
-        }
-    });
-}
+panel::slot!(App);
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     let region = phone_core::number::DEFAULT_REGION.to_string();
     let book = phone_core::contacts::Book::load(&phone_core::store::contacts_dir(), &region);
     let bus = Bus::start(|e| {
-        let _ = slint::invoke_from_event_loop(move || with_app(|app| app.event(e)));
+        let _ = slint::invoke_from_event_loop(move || {
+            with_app(|app| app.event(e));
+        });
     });
     let app = App {
         ui: ui.clone_strong(),
@@ -70,10 +58,8 @@ fn main() -> Result<(), slint::PlatformError> {
         frame: 0,
         vibrate: true,
         ringer: "ring".into(),
-        #[cfg(feature = "device")]
-        motor: flipctl_app::Haptic::open().ok(),
-        player: Default::default(),
-        haptics: slint::Timer::default(),
+        host: panel::host(),
+        motor: panel::Vibration::open(),
         last_ring_buzz: Instant::now(),
         contacts_checked: Instant::now(),
         contacts_stamp: phone_bus::files::stamp(&phone_core::store::contacts_dir()),
@@ -81,7 +67,7 @@ fn main() -> Result<(), slint::PlatformError> {
         focused: true,
         first_load: Some((false, false)),
     };
-    APP.with(|a| *a.borrow_mut() = Some(app));
+    set_app(app);
     with_app(|app| {
         app.reload();
         app.draw();
@@ -89,9 +75,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     #[cfg(feature = "device")]
     let mut pad = Swipe::new();
-    let tick = std::rc::Rc::new(slint::Timer::default());
-    let timer = std::rc::Rc::downgrade(&tick);
-    tick.start(slint::TimerMode::Repeated, BUSY_TICK, move || {
+    let _tick = panel::Tick::start(BUSY_TICK, move |pace| {
         with_app(|app| {
             app.frame = app.frame.wrapping_add(1);
             app.tick();
@@ -109,10 +93,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             // Four times a second while it is looked at or a call needs it (the
             // ring, the pad), once a second otherwise.
-            let want = if app.focused || app.model.top() != Top::Browse { BUSY_TICK } else { IDLE_TICK };
-            if let Some(t) = timer.upgrade().filter(|t| t.interval() != want) {
-                t.set_interval(want);
-            }
+            pace.set(if app.focused || app.model.top() != Top::Browse { BUSY_TICK } else { IDLE_TICK });
         });
     });
 
@@ -124,8 +105,7 @@ fn main() -> Result<(), slint::PlatformError> {
         &ui,
         PanelStatus,
         AppKeys,
-        |key| button(key)
-            .is_none_or(|input| APP.with(|a| a.borrow_mut().as_mut().is_none_or(|app| app.input(input, true)))),
+        |key| button(key).is_none_or(|input| with_app(|app| app.input(input, true)).unwrap_or(true)),
         |key| {
             if let Some(input) = button(key) {
                 with_app(|app| {
@@ -139,11 +119,10 @@ fn main() -> Result<(), slint::PlatformError> {
         if Key::from_slint(text.as_str()).is_some() {
             return;
         }
-        match text.chars().next() {
-            Some(c) if text.chars().count() == 1 && (c.is_ascii_digit() || "*#+".contains(c)) => with_app(|app| {
-                app.input(Input::Char(c), down);
-            }),
-            _ => {}
+        if let Some(c) =
+            text.chars().next().filter(|c| text.chars().count() == 1 && (c.is_ascii_digit() || "*#+".contains(*c)))
+        {
+            with_app(|app| app.input(Input::Char(c), down));
         }
     });
 
@@ -204,7 +183,7 @@ impl App {
     }
 
     fn tick(&mut self) {
-        let focused = window_focused(&self.ui);
+        let focused = panel::in_front(self.ui.window());
         let refocused = focused && !self.focused;
         self.focused = focused;
         // The book is files anyone may drop in; phoned says when it changes them,
@@ -226,7 +205,7 @@ impl App {
             && self.last_ring_buzz.elapsed() >= Duration::from_millis(1500)
         {
             self.last_ring_buzz = Instant::now();
-            self.buzz_ms(500);
+            self.motor.buzz(500);
         }
         // Keys and phoned's events draw as they come; the tick only draws what
         // moves by itself: the ring's frame, a call's timer, and the dates in the
@@ -364,14 +343,14 @@ impl App {
                     self.bus.run(move |c| async move { Ok(vec![Event::Ussd(c.modem.ussd_respond(&r).await?)]) })
                 }
                 Action::UssdCancel => self.bus.run(|c| async move { c.modem.ussd_cancel().await.map(|_| vec![]) }),
-                Action::Text(peer) => open_messages(&peer),
+                Action::Text(peer) => self.open_messages(&peer),
                 Action::Reply(to, body) => self.bus.send(to, body),
                 Action::MarkSeen => self.bus.run(|c| async move { c.calls.mark_calls_seen().await.map(|_| vec![]) }),
                 Action::Quit => {
                     let _ = slint::quit_event_loop();
                 }
                 // Outside flipctl (no FLIPCTL_SOCKET) this closes the app instead.
-                Action::Leave => flipctl_app::leave(),
+                Action::Leave => self.host.leave(self.ui.window()),
                 Action::Buzz(b) => self.buzz(b),
             }
         }
@@ -384,28 +363,14 @@ impl App {
         if quiet {
             return;
         }
-        self.player.start(b.pattern());
-        self.haptics.stop();
-        self.step_buzz();
+        self.motor.play(b.pattern());
     }
 
-    /// Play the pattern's next pulse, and set the timer for the one after, if
-    /// there is one.
-    fn step_buzz(&mut self) {
-        let Some((on, wait)) = self.player.pulse() else { return };
-        self.buzz_ms(on);
-        if let Some(wait) = wait {
-            self.haptics.start(slint::TimerMode::SingleShot, wait, || with_app(App::step_buzz));
-        }
-    }
-
-    fn buzz_ms(&mut self, ms: u16) {
-        #[cfg(feature = "device")]
-        if let Some(m) = self.motor.as_mut() {
-            // Effect 3 is the driver's plain buzz; the length is ours.
-            m.play(3, ms);
-        }
-        let _ = ms;
+    /// Hand a number to Messages: leave it where Messages looks, and bring
+    /// Messages up.
+    fn open_messages(&self, peer: &str) {
+        let _ = std::fs::write(phone_bus::files::runtime_dir().join("compose"), peer);
+        self.host.raise("dolphone-messages");
     }
 
     fn draw(&mut self) {
@@ -418,23 +383,6 @@ impl App {
 /// The tick while the Dialer is looked at or a call is up, and while it is not.
 const BUSY_TICK: Duration = Duration::from_millis(250);
 const IDLE_TICK: Duration = Duration::from_secs(1);
-
-/// Whether this window has the keyboard, which is how flipctl marks the app in
-/// front. Slint's public API does not say; the window's own state does, and the
-/// lock file pins the Slint it belongs to. A window never once told it is active
-/// (a compositor that does not say) counts as in front, so nothing that used to
-/// work goes quiet.
-fn window_focused(ui: &AppWindow) -> bool {
-    use slint::ComponentHandle;
-    thread_local! {
-        static EVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    let active = slint::private_unstable_api::re_exports::WindowInner::from_pub(ui.window()).active();
-    EVER.with(|ever| {
-        ever.set(ever.get() || active);
-        active || !ever.get()
-    })
-}
 
 fn apply(ui: &AppWindow, v: &view::View, frame: u32) {
     let strings = |s: &[String]| {
@@ -502,33 +450,6 @@ fn apply(ui: &AppWindow, v: &view::View, frame: u32) {
         }
         None => ui.set_modal_lines(ModelRc::default()),
     }
-}
-
-/// Hand a number to Messages: leave it where Messages looks, and bring Messages up.
-fn open_messages(peer: &str) {
-    let _ = std::fs::write(phone_bus::files::runtime_dir().join("compose"), peer);
-    if let Some(bundle) = find_bundle("dolphone-messages") {
-        if let Ok(mut child) = std::process::Command::new("flipctl").arg("open").arg(bundle).spawn() {
-            // Waited for off the UI thread, so it does not linger as a zombie.
-            std::thread::spawn(move || child.wait());
-        }
-    }
-}
-
-fn find_bundle(stem: &str) -> Option<std::path::PathBuf> {
-    let apps = std::path::PathBuf::from(std::env::var_os("HOME")?).join("Apps");
-    let mut dirs = vec![apps.clone()];
-    if let Ok(rd) = std::fs::read_dir(&apps) {
-        dirs.extend(rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()));
-    }
-    dirs.iter().find_map(|d| {
-        std::fs::read_dir(d).ok()?.filter_map(|e| e.ok().map(|e| e.path())).find(|p| {
-            p.file_name().is_some_and(|n| {
-                let n = n.to_string_lossy();
-                n.starts_with(stem) && n.ends_with(".AppImage")
-            })
-        })
-    })
 }
 
 /// The touchpad: a stroke moves the selection once per stride, and on a keypad a
@@ -1245,10 +1166,9 @@ mod tests {
                 frame: 0,
                 vibrate: true,
                 ringer: "ring".into(),
-                #[cfg(feature = "device")]
-                motor: None,
-                player: Default::default(),
-                haptics: slint::Timer::default(),
+                host: Box::new(panel::Window),
+                // The live test leaves the motor alone.
+                motor: panel::Vibration::new(Box::new(panel::NoMotor)),
                 last_ring_buzz: Instant::now(),
                 contacts_checked: Instant::now(),
                 contacts_stamp: None,
