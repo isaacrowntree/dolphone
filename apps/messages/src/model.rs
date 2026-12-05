@@ -168,14 +168,7 @@ impl Model {
 
     pub fn name_for(&self, n: &str) -> String {
         // A name the panel cannot draw (Chinese, Arabic, emoji) shows as the number.
-        let name = self.book.name_for(n, &self.region);
-        let shown = flipctl_app::font::ascii(&name);
-        let unknown = shown.chars().filter(|c| *c == '?').count();
-        if unknown * 3 >= shown.chars().count().max(1) {
-            number::display(n, &self.region)
-        } else {
-            name
-        }
+        phone_bus::contacts::name_for(&self.book, n, &self.region, flipctl_app::font::ascii)
     }
 
     /// The newest failed text in the open conversation.
@@ -246,11 +239,6 @@ impl Model {
             a.extend(self.compose_to(&peer));
         }
         a
-    }
-
-    /// What the PIN keyboard lets through: 4 to 12 digits, as phoned takes.
-    pub fn valid_pin(t: &str) -> bool {
-        (4..=12).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
     }
 
     /// Whether phoned's error means only that Messages is locked.
@@ -826,7 +814,7 @@ mod tests {
         assert_eq!(a[0], Action::LoadThreads);
         assert!(a.contains(&Action::Write(Writing::Body, String::new())));
         assert_eq!(m.peer, "+61491570157");
-        assert!(Model::valid_pin("0000") && !Model::valid_pin("123") && !Model::valid_pin("12a4"));
+        assert!(phone_core::pin::valid("0000") && !phone_core::pin::valid("123"));
     }
 
     #[test]

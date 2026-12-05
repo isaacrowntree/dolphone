@@ -5,7 +5,7 @@ mod pictures;
 mod view;
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use flipctl_app::keyboard::{Exit, TextInput};
 use flipctl_app::Key;
@@ -31,8 +31,7 @@ struct App {
     /// phoned's ringer: on Silent a text arrives without a buzz.
     ringer: String,
     /// When the contacts directory was last looked at, and how it looked.
-    contacts_checked: Instant,
-    contacts_stamp: Option<(SystemTime, usize)>,
+    contacts: phone_bus::contacts::Watch,
     /// Where the Dialer leaves a number to text, and the change time of the last
     /// one read, so a file that could not be removed is not read again.
     handoff: PathBuf,
@@ -173,8 +172,7 @@ impl App {
             frame: 0,
             motor,
             ringer: "ring".into(),
-            contacts_checked: Instant::now(),
-            contacts_stamp: phone_bus::files::stamp(&phone_core::store::contacts_dir()),
+            contacts: Default::default(),
             handoff: handoff(),
             handoff_seen: None,
             focused: true,
@@ -203,15 +201,8 @@ impl App {
     /// for the rest a look at the directory (a stat, not a parse) every 20 s says
     /// whether there is anything to read again.
     fn check_contacts(&mut self) {
-        if self.contacts_checked.elapsed() < Duration::from_secs(20) {
-            return;
-        }
-        self.contacts_checked = Instant::now();
-        let dir = phone_core::store::contacts_dir();
-        let stamp = phone_bus::files::stamp(&dir);
-        if stamp != self.contacts_stamp {
-            self.contacts_stamp = stamp;
-            self.model.book = phone_core::contacts::Book::load(&dir, &self.model.region);
+        if let Some(book) = self.contacts.changed(&self.model.region) {
+            self.model.book = book;
         }
     }
 
@@ -270,7 +261,7 @@ impl App {
             let what = what.clone();
             let pin = what == Writing::Pin;
             // Done takes a PIN only once it is one phoned could take.
-            let valid = !pin || Model::valid_pin(&field.text);
+            let valid = !pin || phone_core::pin::valid(&field.text);
             match key {
                 Some(k) if !down => {
                     field.release(k.flipper());
@@ -358,9 +349,7 @@ impl App {
             Event::Missed(n) => self.model.missed = n,
             Event::Found(q, found) if q == self.model.query => self.model.found = found,
             Event::ContactsChanged | Event::ContactsImported { .. } => {
-                let dir = phone_core::store::contacts_dir();
-                self.contacts_stamp = phone_bus::files::stamp(&dir);
-                self.model.book = phone_core::contacts::Book::load(&dir, &self.model.region);
+                self.model.book = self.contacts.load(&self.model.region);
             }
             Event::Setting(k, v) if k == "region" => self.model.region = v,
             Event::Placed { kind: "sms" | "mms", placed } if placed.pending != 0 => {
@@ -574,6 +563,7 @@ fn apply(ui: &AppWindow, v: &view::View, kb: Option<(&TextInput, bool)>, cursor_
 mod tests {
     use super::*;
     use flipctl_app::render::panel;
+    use std::time::Instant;
     use phone_api::{MessageInfo, ThreadInfo};
 
     fn shot(name: &str, m: &Model, kb: Option<(&TextInput, bool)>) {

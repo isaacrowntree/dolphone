@@ -7,7 +7,7 @@
 mod model;
 mod view;
 
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use flipctl_app::Key;
 use model::{Action, Buzz, Input, Model, Top};
@@ -28,8 +28,7 @@ struct App {
     motor: panel::Vibration<Box<dyn panel::Motor>>,
     last_ring_buzz: Instant,
     /// When the contacts directory was last looked at, and how it looked.
-    contacts_checked: Instant,
-    contacts_stamp: Option<(SystemTime, usize)>,
+    contacts: phone_bus::contacts::Watch,
     /// The clock second and minute the screen was last drawn at, so the tick
     /// draws only when what it shows has moved on.
     drawn_at: i64,
@@ -61,8 +60,7 @@ fn main() -> Result<(), slint::PlatformError> {
         host: panel::host(),
         motor: panel::Vibration::open(),
         last_ring_buzz: Instant::now(),
-        contacts_checked: Instant::now(),
-        contacts_stamp: phone_bus::files::stamp(&phone_core::store::contacts_dir()),
+        contacts: Default::default(),
         drawn_at: 0,
         focused: true,
         first_load: Some((false, false)),
@@ -189,14 +187,8 @@ impl App {
         // The book is files anyone may drop in; phoned says when it changes them,
         // and for the rest a look at the directory (a stat, not a parse) now and
         // then says whether there is anything to read again.
-        if self.contacts_checked.elapsed() > Duration::from_secs(20) {
-            self.contacts_checked = Instant::now();
-            let dir = phone_core::store::contacts_dir();
-            let stamp = phone_bus::files::stamp(&dir);
-            if stamp != self.contacts_stamp {
-                self.contacts_stamp = stamp;
-                self.model.book = phone_core::contacts::Book::load(&dir, &self.model.region);
-            }
+        if let Some(book) = self.contacts.changed(&self.model.region) {
+            self.model.book = book;
         }
         // While a call rings, the motor rings too (unless the ringer is silent).
         if matches!(self.model.top(), Top::Incoming(_))
@@ -278,9 +270,7 @@ impl App {
             }
             Event::Alert(a) => actions = self.model.alert_received(a),
             Event::ContactsChanged | Event::ContactsImported { .. } => {
-                let dir = phone_core::store::contacts_dir();
-                self.contacts_stamp = phone_bus::files::stamp(&dir);
-                self.model.book = phone_core::contacts::Book::load(&dir, &self.model.region);
+                self.model.book = self.contacts.load(&self.model.region);
             }
             Event::Unlock(left) => self.model.unlocked(left),
             Event::Ussd(text) => self.model.ussd_reply(text),
@@ -1170,8 +1160,7 @@ mod tests {
                 // The live test leaves the motor alone.
                 motor: panel::Vibration::new(Box::new(panel::NoMotor)),
                 last_ring_buzz: Instant::now(),
-                contacts_checked: Instant::now(),
-                contacts_stamp: None,
+                contacts: Default::default(),
                 drawn_at: 0,
                 focused: true,
                 // The live test starts on the keypad.

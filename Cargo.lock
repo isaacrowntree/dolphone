@@ -3669,6 +3669,7 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "phone-api",
+ "phone-core",
  "tokio",
  "zbus 6.1.0",
 ]

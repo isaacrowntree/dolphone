@@ -9,12 +9,14 @@
 //! - [`model`]: call and message state as both ends of the bus see it.
 //! - [`guard`]: the rate limit on outgoing texts and calls.
 //! - [`sip`]: a SIP account as username, password and server.
+//! - [`pin`]: what a Messages PIN may be.
 
 pub mod contacts;
 pub mod guard;
 pub mod model;
 pub mod number;
 pub mod paths;
+pub mod pin;
 pub mod sip;
 pub mod ss;
 #[cfg(feature = "db")]

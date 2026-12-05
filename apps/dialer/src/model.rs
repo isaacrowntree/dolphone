@@ -277,22 +277,17 @@ impl Model {
     }
 
     pub fn ringing(&self) -> Option<&CallInfo> {
-        self.calls.iter().find(|c| CallState::from_u8(c.state).ringing_in())
+        phone_bus::calls::ringing(&self.calls)
     }
 
-    /// The call the in-call screen is about: the active one, else any live one.
+    /// The call the in-call screen is about (phone_bus::calls::current).
     pub fn current(&self) -> Option<&CallInfo> {
-        self.calls.iter().find(|c| CallState::from_u8(c.state) == CallState::Active).or_else(|| {
-            self.calls.iter().find(|c| !CallState::from_u8(c.state).ringing_in() && CallState::from_u8(c.state).live())
-        })
+        phone_bus::calls::current(&self.calls)
     }
 
     /// The other call, when there are two.
     pub fn other(&self) -> Option<&CallInfo> {
-        let cur = self.current()?.id;
-        self.calls
-            .iter()
-            .find(|c| c.id != cur && CallState::from_u8(c.state).live() && !CallState::from_u8(c.state).ringing_in())
+        phone_bus::calls::other(&self.calls)
     }
 
     pub fn top(&self) -> Top {
@@ -340,10 +335,7 @@ impl Model {
     }
 
     pub fn name_for(&self, n: &str) -> String {
-        if n.is_empty() {
-            return "Unknown".into();
-        }
-        readable(self.book.name_for(n, &self.region), n, &self.region)
+        phone_bus::contacts::name_for(&self.book, n, &self.region, flipctl_app::font::ascii)
     }
 
     /// A contact whose number starts like what has been typed, for the line under
@@ -1107,25 +1099,21 @@ pub fn wrap_lines(text: &str) -> Vec<String> {
     lines
 }
 
-/// A name the panel can draw, or the number when it cannot. The panel's fonts are
-/// ASCII; Latin with accents and Cyrillic transliterate, but Chinese, Arabic,
-/// Hebrew, Devanagari and emoji become `?`, and "??" tells nobody who is calling.
-pub fn readable(name: String, number_raw: &str, region: &str) -> String {
-    let shown = flipctl_app::font::ascii(&name);
-    let unknown = shown.chars().filter(|c| *c == '?').count();
-    if unknown * 3 >= shown.chars().count().max(1) && !number_raw.is_empty() {
-        number::display(number_raw, region)
-    } else {
-        name
-    }
-}
-
 #[cfg(test)]
 mod readable_tests {
+    /// The panel's fonts are ASCII; Latin with accents and Cyrillic transliterate,
+    /// but Chinese, Arabic, Hebrew, Devanagari and emoji become `?`, and "??" tells
+    /// nobody who is calling.
     #[test]
     fn unreadable_names_fall_back_to_the_number() {
-        assert_eq!(super::readable("王芳".into(), "+61491570156", "AU"), "0491 570 156");
-        assert_eq!(super::readable("José".into(), "+61491570156", "AU"), "José");
-        assert_eq!(super::readable("Алексей".into(), "+61491570156", "AU"), "Алексей");
+        let card = |name: &str| format!("BEGIN:VCARD\nVERSION:3.0\nFN:{name}\nTEL:+61491570156\nEND:VCARD\n");
+        let name = |n: &str| {
+            let mut m = super::Model::new("AU", Default::default());
+            m.book.contacts = phone_core::contacts::parse(&card(n), "AU");
+            m.name_for("+61491570156")
+        };
+        assert_eq!(name("王芳"), "0491 570 156");
+        assert_eq!(name("José"), "José");
+        assert_eq!(name("Алексей"), "Алексей");
     }
 }

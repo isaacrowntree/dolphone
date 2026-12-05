@@ -24,10 +24,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| s.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
 }
 
-/// A PIN: 4 to 12 digits.
-pub fn valid(pin: &str) -> bool {
-    (4..=12).contains(&pin.len()) && pin.chars().all(|c| c.is_ascii_digit())
-}
+pub use phone_core::pin::valid;
 
 /// The stored form: `pbkdf2-sha256$<iterations>$<salt>$<hash>`, hex.
 pub fn hash(pin: &str) -> String {

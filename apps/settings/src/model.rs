@@ -123,10 +123,7 @@ impl Field {
     }
 }
 
-/// What the PIN keyboard lets through: 4 to 12 digits, as phoned takes.
-pub fn valid_pin(t: &str) -> bool {
-    (4..=12).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
-}
+pub use phone_core::pin::valid as valid_pin;
 
 /// How long Messages stays open after its PIN, in seconds: 1, 5 or 15 minutes.
 pub const OPEN_FOR: [&str; 3] = ["60", "300", "900"];
@@ -1048,7 +1045,6 @@ mod tests {
         assert_eq!(m.key(Input::Right), vec![Action::Set("messages_open_for", "900".into())]);
         assert_eq!(m.key(Input::Right), vec![Action::Set("messages_open_for", "60".into())]);
         assert_eq!(m.key(Input::Left), vec![Action::Set("messages_open_for", "900".into())]);
-        assert!(valid_pin("123456789012") && !valid_pin("1234567890123"));
     }
 
     #[test]

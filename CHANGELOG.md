@@ -23,6 +23,13 @@ Features:
   rather than copies of each, so FlipCTL's key rules reach them with a rebuild.
   What Dolphone relies on in FlipCTL, and what else it could take, is in
   docs/FLIPCTL.md.
+- One copy of the phone logic every front end shares, the desktop app included:
+  which call Answer, Decline and Hang up act on (`phone_bus::calls`), the name
+  shown for a number and the watch on the contacts directory
+  (`phone_bus::contacts`, generic over what the front end's font can draw), and
+  what a Messages PIN may be (`phone_core::pin`, which phoned enforces). This fixed
+  the desktop's Hang up, which could end a call ringing in instead of the one
+  being dialled.
 - One copy of what the three panel apps do around their screens (`apps/panel`):
   the machine they run on is a `Host`, FlipCTL's panel or a plain Wayland window
   on any other device, chosen at start; the motor, the lent keyboard, the tick and

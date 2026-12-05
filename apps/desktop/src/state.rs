@@ -1,6 +1,6 @@
 //! The desktop app's state, and how it is drawn and changed.
 
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use phone_api::{
     keys, AlertInfo, AuditEntry, BtDevice, CallInfo, CallRecordInfo, Grant, MessageInfo, ModemStatus, Request,
@@ -44,10 +44,7 @@ const ALERT_FLAGS: [Flag; 4] = [
 /// lists them (1, 5 and 15 minutes; the labels are in app.slint).
 const OPEN_FOR: [&str; 3] = ["60", "300", "900"];
 
-/// What a PIN may be: 4 to 12 digits, as phoned takes.
-fn valid_pin(t: &str) -> bool {
-    (4..=12).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
-}
+use phone_core::pin::valid as valid_pin;
 
 /// The panel's hold times, in milliseconds, as the desktop's menu lists them (the
 /// labels are in app.slint): up to three seconds, for hands that press slowly.
@@ -104,8 +101,7 @@ pub struct App {
     toast: Option<(String, Instant)>,
     contacts_view: Vec<usize>,
     /// When the contacts directory was last looked at, and how it looked.
-    contacts_checked: Instant,
-    contacts_stamp: Option<(SystemTime, usize)>,
+    contacts: phone_bus::contacts::Watch,
     /// The clock minute of the last draw, so the tick redraws for the dates in
     /// the lists only when they could have changed.
     drawn_minute: i64,
@@ -164,8 +160,7 @@ impl App {
             missed: 0,
             toast: None,
             contacts_view: Vec::new(),
-            contacts_checked: Instant::now(),
-            contacts_stamp: phone_bus::files::stamp(&phone_core::store::contacts_dir()),
+            contacts: Default::default(),
             drawn_minute: 0,
             cells: None,
             cells_asked: Instant::now(),
@@ -176,16 +171,15 @@ impl App {
         self.bus.as_ref()
     }
 
+    /// The call Answer and Decline act on, and the one Hang up ends, by the rules
+    /// every front end shares (phone_bus::calls): Hang up never ends a call that
+    /// is ringing in.
     fn ringing_id(&self) -> Option<u32> {
-        self.calls.iter().find(|c| CallState::from_u8(c.state).ringing_in()).map(|c| c.id)
+        phone_bus::calls::ringing(&self.calls).map(|c| c.id)
     }
 
     fn current_id(&self) -> Option<u32> {
-        self.calls
-            .iter()
-            .find(|c| CallState::from_u8(c.state) == CallState::Active)
-            .or_else(|| self.calls.iter().find(|c| CallState::from_u8(c.state).live()))
-            .map(|c| c.id)
+        phone_bus::calls::current(&self.calls).map(|c| c.id)
     }
 
     pub fn reload(&self) {
@@ -277,21 +271,15 @@ impl App {
         // The book is files anyone may drop in; phoned says when it changes them,
         // and for the rest a look at the directory (a stat, not a parse) every
         // 20 s says whether there is anything to read again.
-        if self.contacts_checked.elapsed() > Duration::from_secs(20) {
-            self.contacts_checked = Instant::now();
-            let dir = phone_core::store::contacts_dir();
-            let stamp = phone_bus::files::stamp(&dir);
-            if stamp != self.contacts_stamp {
-                self.contacts_stamp = stamp;
-                self.book = Book::load(&dir, &self.region);
-                changed = true;
-            }
+        if let Some(book) = self.contacts.changed(&self.region) {
+            self.book = book;
+            changed = true;
         }
         if !self.ui.window().is_visible() {
             return;
         }
-        // Settings shows the cells the modem hears; asked while it is open, as the
-        // panel's Network screen asks.
+        // Settings shows the cells the modem hears, asked while it is open. (On the
+        // panel that is FlipCTL's 5G Modem app's to show.)
         if self.ui.get_page() == 3 && self.cells_asked.elapsed() > Duration::from_secs(5) {
             self.cells_asked = Instant::now();
             if let Some(b) = self.bus() {
@@ -318,9 +306,7 @@ impl App {
     }
 
     fn reload_contacts(&mut self) {
-        let dir = phone_core::store::contacts_dir();
-        self.contacts_stamp = phone_bus::files::stamp(&dir);
-        self.book = Book::load(&dir, &self.region);
+        self.book = self.contacts.load(&self.region);
     }
 
     pub fn name_for(&self, n: &str) -> String {
