@@ -1,8 +1,11 @@
 name: Nightly against flipctl-slint main
 
-# Dolphone tracks FlipCTL's main branch rather than pinning it. Every night the
-# panel apps are rebuilt against whatever upstream has now, so a change there that
-# breaks us shows up the next morning rather than at release time.
+# Dolphone tracks FlipCTL's default branch (dev) rather than pinning it. Every night
+# the panel apps are rebuilt against whatever upstream has now, so a change there that
+# breaks the build shows up the next morning rather than at release time. A change
+# that still builds but changes what Dolphone relies on (how Back works, the
+# environment an app gets, who draws the LEDs) cannot fail a build, so the contract
+# job below fails instead when upstream touches a file docs/FLIPCTL.md depends on.
 on:
   schedule:
     - cron: "17 19 * * *" # 05:17 in Sydney
@@ -31,3 +34,27 @@ jobs:
         with:
           name: nightly-screens-${{ matrix.app }}
           path: apps/${{ matrix.app }}/target/render/*.png
+
+  contract:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Did FlipCTL change what Dolphone relies on?
+        run: |
+          pinned=$(sed -n 's|^source = "git+https://github.com/flipperdevices/flipctl-slint#\(.*\)"|\1|p' apps/dialer/Cargo.lock | head -1)
+          git clone -q https://github.com/flipperdevices/flipctl-slint "$RUNNER_TEMP/flipctl"
+          cd "$RUNNER_TEMP/flipctl"
+          # The files behind each row of docs/FLIPCTL.md's contract table.
+          watched="docs/apps.md systemd crates/flipper-ui/src/ipc.rs crates/flipper-ui/src/wl.rs
+            crates/flipper-ui/src/evdev.rs crates/flipper-ui/src/haptic.rs crates/flipper-ui/src/net_leds.rs
+            crates/flipper-ui/src/leds.rs crates/flipper-ui/src/status.rs crates/flipctl-app/src/ask.rs
+            crates/flipctl-app/src/lib.rs crates/flipctl-app/src/render.rs crates/flipctl-app/ui/shell.slint crates/flipper-ui/ui/list.slint
+            crates/flipper-ui/src/mm.rs"
+          changed=$(git log --format='%h %ad %s' --date=short "$pinned..HEAD" -- $watched)
+          if [ -n "$changed" ]; then
+            { echo "### FlipCTL changed files Dolphone relies on since $pinned"; echo; echo '```'; echo "$changed"; echo '```';
+              echo; echo "Read them against docs/FLIPCTL.md, then move the apps' Cargo.lock to the new commit."; } >> "$GITHUB_STEP_SUMMARY"
+            echo "$changed"
+            exit 1
+          fi
+          echo "nothing Dolphone relies on changed since $pinned"

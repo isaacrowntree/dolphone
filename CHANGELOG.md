@@ -7,6 +7,29 @@ in the real FlipCTL; not yet on a real modem.
 
 Features:
 
+- Kept working with FlipCTL as it moved (to its commit 87e062a, 2026-12-04): Back
+  reaches the apps now, so it steps back through their screens and on the first one
+  puts the app in the background (`flipctl_app::leave`), never declining or ending
+  a call; the Dialer's hand-over of a number to Messages goes through the user's
+  runtime directory, since flipctl gives each app one of its own; the polkit rule
+  lets phoned use the modem with no login session, as on a panel-only Flipper One
+  where flipctl runs outside one, for members of the `dolphone` group (the package
+  adds the panel's user, and to FlipCTL's `leds` group); and with FlipCTL drawing
+  the network LEDs itself, a ring flashes the Link LED, which it leaves dark, in
+  white, and gives its colour back.
+- The panel apps take their buttons and status bar from FlipCTL's own `attach!`
+  (the soft key's press flash, the chevrons, the status poll, and Escape and Back
+  where an app leaves them), and their tests draw with `flipctl_app::render`,
+  rather than copies of each, so FlipCTL's key rules reach them with a rebuild.
+  What Dolphone relies on in FlipCTL, and what else it could take, is in
+  docs/FLIPCTL.md.
+- Less of FlipCTL's work done twice: Phone Settings' own field test is gone (the
+  Modem page points to FlipCTL's 5G Modem app, which shows the cells, bands and
+  each antenna; `phonectl cell` stays for scripts); a number, a search or a setting
+  that is not a secret is typed on FlipCTL's own keyboard (`type_text`), falling
+  back to Dolphone's when FlipCTL has none to lend; Recents, Today and the
+  conversation list mark calls in, out and missed, and texts read and unread, with
+  row icons drawn as FlipCTL draws its own.
 - The Flipper One's profile from Flipper's own kernel sources: its device-tree
   strings, its sound card's pin switches (speaker, headphones, and the headset's and
   built-in microphones, switched with the jack's microphone switch), and an untested

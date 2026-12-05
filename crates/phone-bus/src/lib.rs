@@ -13,6 +13,7 @@
 pub mod alerts;
 pub mod files;
 pub mod haptics;
+pub mod icons;
 
 use std::future::Future;
 use std::pin::Pin;

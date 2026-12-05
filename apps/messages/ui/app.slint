@@ -1,13 +1,14 @@
 // Messages' screens: the thread list (a menu), a conversation and the preview
 // before sending (detail screens), and flipctl's keyboard for writing. A modal sits
 // over any of them for confirmations and errors.
-import { Shell, PanelStatus } from "@app/shell.slint";
+import { Shell, PanelStatus, AppKeys } from "@app/shell.slint";
 import { MenuBody, ListItem } from "@flipctl/list.slint";
 import { DetailBody, DetailRow } from "@flipctl/detail.slint";
 import { TextInputBody, KbCell } from "@flipctl/keyboard.slint";
 import { Modal } from "@flipctl/modal.slint";
 
-export { ListItem, DetailRow, KbCell, PanelStatus }
+// AppKeys and PanelStatus are what flipctl_app::attach! drives.
+export { ListItem, DetailRow, KbCell, PanelStatus, AppKeys }
 
 export component AppWindow inherits Shell {
     // 1 menu, 2 detail, 3 keyboard.
@@ -44,7 +45,6 @@ export component AppWindow inherits Shell {
     in property <int> kb_discard: -1;
 
     in property <[string]> buttons;
-    in property <int> pressed_slot: -1;
 
     in property <[string]> modal_lines;
     in property <string> modal_left;
@@ -63,7 +63,7 @@ export component AppWindow inherits Shell {
         breadcrumb: root.breadcrumb;
         tick: root.tick;
         buttons: root.modal_lines.length > 0 ? [] : root.buttons;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 
     if root.mode == 2: DetailBody {
@@ -73,7 +73,7 @@ export component AppWindow inherits Shell {
         at_start: root.at_start;
         at_end: root.at_end;
         buttons: root.modal_lines.length > 0 ? [] : root.buttons;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 
     if root.mode == 3: TextInputBody {
@@ -94,7 +94,7 @@ export component AppWindow inherits Shell {
         tab_focus: root.kb_tab_focus;
         tab_pressed: root.kb_tab_pressed;
         buttons: root.buttons;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
         discard: root.kb_discard;
     }
 
@@ -102,6 +102,6 @@ export component AppWindow inherits Shell {
         lines: root.modal_lines;
         left_label: root.modal_left;
         right_label: root.modal_right;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 }

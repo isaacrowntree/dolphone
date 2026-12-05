@@ -24,8 +24,8 @@ phone-bus = { path = "../../crates/phone-bus" }
 phone-core = { path = "../../crates/phone-core", default-features = false }
 
 [dev-dependencies]
-flipper-ui = { git = "https://github.com/flipperdevices/flipctl-slint", default-features = false, features = ["slint"] }
-png = "0.17"
+# Drawing the screens headlessly as the panel gets them, with flipctl's own helpers.
+flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint", features = ["render"] }
 
 [build-dependencies]
 flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint", features = ["build"] }

@@ -171,7 +171,21 @@ if [ "$1" = configure ]; then
     if [ -x /usr/bin/dolphone-install-apps ]; then
         echo "Dolphone: run dolphone-install-apps as your user to add the panel apps to ~/Apps/Phone."
     fi
-    if [ -n "$SUDO_USER" ] && ! id -nG "$SUDO_USER" | grep -qw dolphone; then
+    # On a Flipper One the panel's user, the one flipctl.service runs as, uses the
+    # phone with no login session, which the polkit rule allows only to the dolphone
+    # group; and the network LEDs are opened to flipctl's leds group. Both take
+    # effect when that user's systemd manager next starts (a reboot).
+    panel=""
+    if [ -r /proc/device-tree/model ] && tr -d '\0' < /proc/device-tree/model | grep -qi "flipper one" &&
+        getent passwd user >/dev/null; then
+        panel=user
+        for g in dolphone leds; do
+            if getent group "$g" >/dev/null && ! id -nG "$panel" | grep -qw "$g"; then
+                adduser --quiet "$panel" "$g" && echo "Dolphone: added $panel to the $g group; reboot for calls and texts on the panel."
+            fi
+        done
+    fi
+    if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "$panel" ] && ! id -nG "$SUDO_USER" | grep -qw dolphone; then
         echo "Dolphone: to flash the LEDs for a ringing call (and use a spare AT port), sudo adduser $SUDO_USER dolphone, then log in again."
     fi
 fi

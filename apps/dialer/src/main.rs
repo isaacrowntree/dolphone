@@ -10,7 +10,7 @@ mod view;
 use std::cell::RefCell;
 use std::time::{Duration, Instant, SystemTime};
 
-use flipctl_app::{Key, StatusSource};
+use flipctl_app::Key;
 use model::{Action, Buzz, Input, Model, Top};
 use phone_bus::{Bus, Event};
 use slint::{ModelRc, SharedString, VecModel};
@@ -87,8 +87,6 @@ fn main() -> Result<(), slint::PlatformError> {
         app.draw();
     });
 
-    let mut status = StatusSource::new(Duration::from_secs(2));
-    flipctl_app::apply_status!(&ui, PanelStatus, status.current());
     #[cfg(feature = "device")]
     let mut pad = Swipe::new();
     let tick = std::rc::Rc::new(slint::Timer::default());
@@ -97,11 +95,6 @@ fn main() -> Result<(), slint::PlatformError> {
         with_app(|app| {
             app.frame = app.frame.wrapping_add(1);
             app.tick();
-            if app.focused {
-                if let Some(now) = status.poll() {
-                    flipctl_app::apply_status!(&app.ui, PanelStatus, now);
-                }
-            }
             // The pad is read straight from evdev, so it reports strokes meant for
             // whichever app is in front: only the one with the keyboard acts on
             // them, and the rest are thrown away rather than saved for later.
@@ -123,42 +116,58 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
+    // The panel's buttons, through flipctl's own key handling: the soft key's press
+    // flash, the status bar, and what Escape and Back do when the Dialer leaves them
+    // (Escape closes, Back goes to the background), so they follow FlipCTL's rules
+    // as those change.
+    let _keys = flipctl_app::attach!(
+        &ui,
+        PanelStatus,
+        AppKeys,
+        |key| button(key)
+            .is_none_or(|input| APP.with(|a| a.borrow_mut().as_mut().is_none_or(|app| app.input(input, true)))),
+        |key| {
+            if let Some(input) = button(key) {
+                with_app(|app| {
+                    app.input(input, false);
+                });
+            }
+        }
+    );
+    // Typed characters, which have no button: digits and the keypad's symbols.
     ui.on_keyed(move |text, down| {
-        with_app(|app| {
-            let input = match Key::from_slint(text.as_str()) {
-                Some(k) => {
-                    app.ui.set_pressed_slot(match (down, k.soft_slot()) {
-                        (true, Some(slot)) => slot as i32,
-                        _ => -1,
-                    });
-                    match k {
-                        Key::Up => Input::Up,
-                        Key::Down => Input::Down,
-                        Key::Left => Input::Left,
-                        Key::Right => Input::Right,
-                        Key::Ok => Input::Ok,
-                        Key::Escape => Input::Escape,
-                        Key::View => Input::View,
-                        Key::Edit => Input::Edit,
-                        Key::Run => Input::Run,
-                        Key::Ptt => Input::Ptt,
-                        // Back leaves the app (flipctl keeps it). The middle soft
-                        // key (silkscreened "power", KEY_C) does reach us, but its
-                        // slot is left empty on purpose: a press meant for the
-                        // phone's power is never taken as Answer or End.
-                        Key::Back | Key::Power => return,
-                    }
-                }
-                None => match text.chars().next() {
-                    Some(c) if text.chars().count() == 1 && (c.is_ascii_digit() || "*#+".contains(c)) => Input::Char(c),
-                    _ => return,
-                },
-            };
-            app.input(input, down);
-        });
+        if Key::from_slint(text.as_str()).is_some() {
+            return;
+        }
+        match text.chars().next() {
+            Some(c) if text.chars().count() == 1 && (c.is_ascii_digit() || "*#+".contains(c)) => with_app(|app| {
+                app.input(Input::Char(c), down);
+            }),
+            _ => {}
+        }
     });
 
     ui.run()
+}
+
+/// The model's name for a panel button. Power (the middle soft key, silkscreened
+/// "power") has none on purpose: a press meant for the phone's power is never taken
+/// as Answer or End.
+fn button(key: Key) -> Option<Input> {
+    Some(match key {
+        Key::Up => Input::Up,
+        Key::Down => Input::Down,
+        Key::Left => Input::Left,
+        Key::Right => Input::Right,
+        Key::Ok => Input::Ok,
+        Key::Escape => Input::Escape,
+        Key::View => Input::View,
+        Key::Edit => Input::Edit,
+        Key::Run => Input::Run,
+        Key::Ptt => Input::Ptt,
+        Key::Back => Input::Back,
+        Key::Power => return None,
+    })
 }
 
 impl App {
@@ -183,10 +192,15 @@ impl App {
         });
     }
 
-    fn input(&mut self, input: Input, down: bool) {
-        let actions = self.model.key(input, down, Instant::now());
+    /// A key for the model. False when the model left it to flipctl's defaults:
+    /// Escape on an empty keypad (close) and Back on the first screen (leave).
+    fn input(&mut self, input: Input, down: bool) -> bool {
+        let mut actions = self.model.key(input, down, Instant::now());
+        let unused = actions.iter().any(|a| matches!(a, Action::Quit | Action::Leave));
+        actions.retain(|a| !matches!(a, Action::Quit | Action::Leave));
         self.act(actions);
         self.draw();
+        !unused
     }
 
     fn tick(&mut self) {
@@ -356,6 +370,8 @@ impl App {
                 Action::Quit => {
                     let _ = slint::quit_event_loop();
                 }
+                // Outside flipctl (no FLIPCTL_SOCKET) this closes the app instead.
+                Action::Leave => flipctl_app::leave(),
                 Action::Buzz(b) => self.buzz(b),
             }
         }
@@ -452,6 +468,7 @@ fn apply(ui: &AppWindow, v: &view::View, frame: u32) {
                     tag: i.tag.as_str().into(),
                     status: i.status.as_str().into(),
                     dim: i.dim,
+                    picture: i.icon.map(flipctl_app::icon).unwrap_or_default(),
                     frames: 1,
                     ..Default::default()
                 })
@@ -583,18 +600,8 @@ impl Swipe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flipctl_app::theme;
-    use flipper_ui::slint_render::{render_frame, FlipperSlintPlatform};
+    use flipctl_app::render::panel;
     use phone_api::{CallInfo, CallRecordInfo, Request, RouteInfo};
-    use slint::platform::software_renderer::MinimalSoftwareWindow;
-    use std::rc::Rc;
-
-    fn panel() -> Rc<MinimalSoftwareWindow> {
-        thread_local! {
-            static WINDOW: Rc<MinimalSoftwareWindow> = FlipperSlintPlatform::install();
-        }
-        WINDOW.with(Rc::clone)
-    }
 
     /// The screen as the panel receives it. `DOLPHONE_RENDER=1 cargo test` leaves the
     /// frames in target/render.
@@ -604,17 +611,13 @@ mod tests {
         apply(&ui, &view::view(m, 1_793_000_000, 0), 0);
         ui.show().expect("show");
         slint::platform::update_timers_and_animations();
-        let frame: Vec<u8> = render_frame(&window).expect("frame").iter().map(|p| p.0).collect();
+        let frame = flipctl_app::render::frame(&window);
         drop(ui);
         if std::env::var_os("DOLPHONE_RENDER").is_some() {
-            let dir = std::path::Path::new("target/render");
-            std::fs::create_dir_all(dir).unwrap();
-            let f = std::fs::File::create(dir.join(format!("dialer-{name}.png"))).unwrap();
-            let mut e =
-                png::Encoder::new(std::io::BufWriter::new(f), u32::from(theme::PANEL_W), u32::from(theme::PANEL_H));
-            e.set_color(png::ColorType::Grayscale);
-            e.set_depth(png::BitDepth::Eight);
-            e.write_header().unwrap().write_image_data(&frame).unwrap();
+            flipctl_app::render::save(
+                &std::path::Path::new("target/render").join(format!("dialer-{name}.png")),
+                &frame,
+            );
         }
         frame
     }
@@ -835,6 +838,27 @@ mod tests {
         assert_eq!(m.key(Input::Run, true, Instant::now()), vec![Action::Answer(7)]);
         assert_eq!(m.key(Input::Escape, true, Instant::now()), vec![Action::Hangup(7)]);
         assert_eq!(m.key(Input::Ptt, true, Instant::now()), vec![Action::Silence]);
+    }
+
+    /// Back as FlipCTL means it: a step back while browsing, the background from
+    /// the keypad, and never Decline, End or Deny over a call or a request.
+    #[test]
+    fn back_steps_back_then_leaves_and_never_declines() {
+        let mut m = model();
+        m.number = "0491".into();
+        assert_eq!(m.key(Input::Back, true, Instant::now()), vec![Action::Leave], "the keypad is the first screen");
+        assert_eq!(m.number, "0491", "and the number stays for when it comes back");
+        m.key(Input::View, true, Instant::now());
+        assert_ne!(m.browse, model::Browse::Keypad);
+        assert_eq!(m.key(Input::Back, true, Instant::now()), Vec::new());
+        assert_eq!(m.browse, model::Browse::Keypad, "Recents steps back to the keypad");
+
+        m.set_calls(vec![call(7, "+61491570156", CallState::RingingIn, 0)]);
+        std::thread::sleep(model::FRESH);
+        assert_eq!(m.key(Input::Back, true, Instant::now()), vec![Action::Leave], "a ringing call is not declined");
+        m.call_changed(call(7, "+61491570156", CallState::Active, 0));
+        std::thread::sleep(model::FRESH);
+        assert_eq!(m.key(Input::Back, true, Instant::now()), vec![Action::Leave], "nor a live one ended");
     }
 
     #[test]
@@ -1271,15 +1295,11 @@ mod tests {
             self.app.ui.show().expect("show");
             slint::platform::update_timers_and_animations();
             window.request_redraw();
-            let frame: Vec<u8> = render_frame(&window).expect("frame").iter().map(|p| p.0).collect();
-            let dir = std::path::Path::new("target/render/live");
-            std::fs::create_dir_all(dir).unwrap();
-            let f = std::fs::File::create(dir.join(format!("dialer-{name}.png"))).unwrap();
-            let mut e =
-                png::Encoder::new(std::io::BufWriter::new(f), u32::from(theme::PANEL_W), u32::from(theme::PANEL_H));
-            e.set_color(png::ColorType::Grayscale);
-            e.set_depth(png::BitDepth::Eight);
-            e.write_header().unwrap().write_image_data(&frame).unwrap();
+            let frame = flipctl_app::render::frame(&window);
+            flipctl_app::render::save(
+                &std::path::Path::new("target/render/live").join(format!("dialer-{name}.png")),
+                &frame,
+            );
             frame
         }
     }

@@ -7,13 +7,15 @@
 //
 // Every position is decided in Rust (src/view.rs); this file draws and measures
 // nothing but the width of the text it is told to centre.
-import { Shell, PanelStatus } from "@app/shell.slint";
+import { Shell, PanelStatus, AppKeys } from "@app/shell.slint";
 import { CanvasBody, CanvasText } from "@flipctl/canvas.slint";
 import { MenuBody, ListItem } from "@flipctl/list.slint";
 import { DetailBody, DetailRow } from "@flipctl/detail.slint";
 import { Modal } from "@flipctl/modal.slint";
 
-export { CanvasText, ListItem, DetailRow, PanelStatus }
+// AppKeys and PanelStatus are what flipctl_app::attach! drives: the soft key shown
+// pressed, and the status bar.
+export { CanvasText, ListItem, DetailRow, PanelStatus, AppKeys }
 
 export component AppWindow inherits Shell {
     // 0 canvas, 1 menu, 2 detail.
@@ -34,12 +36,13 @@ export component AppWindow inherits Shell {
     in property <int> offset;
 
     in property <[string]> buttons;
-    in property <int> pressed_slot: -1;
 
     in property <[string]> modal_lines;
     in property <string> modal_left;
     in property <string> modal_right;
 
+    // Typed characters (a USB keyboard, the remote view); the panel's own buttons
+    // go through AppKeys to flipctl_app::attach!.
     callback keyed(string, bool);
     key(text, down) => {
         root.keyed(text, down);
@@ -50,7 +53,7 @@ export component AppWindow inherits Shell {
         texts: root.texts;
         status_bar: root.status_bar;
         buttons: root.modal_lines.length > 0 ? [] : root.buttons;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 
     if root.mode == 1: MenuBody {
@@ -61,7 +64,7 @@ export component AppWindow inherits Shell {
         breadcrumb: root.breadcrumb;
         tick: root.tick;
         buttons: root.modal_lines.length > 0 ? [] : root.buttons;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 
     if root.mode == 2: DetailBody {
@@ -69,13 +72,13 @@ export component AppWindow inherits Shell {
         breadcrumb: root.breadcrumb;
         offset: root.offset;
         buttons: root.modal_lines.length > 0 ? [] : root.buttons;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 
     if root.modal_lines.length > 0: Modal {
         lines: root.modal_lines;
         left_label: root.modal_left;
         right_label: root.modal_right;
-        pressed_slot: root.pressed_slot;
+        pressed_slot: AppKeys.pressed_slot;
     }
 }

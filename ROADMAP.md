@@ -33,8 +33,11 @@ candidates for calls). What only a board can confirm:
   headset jack now come from Flipper's kernel (branch `flipper-devel`), so the
   profile no longer guesses them. A board must confirm that ALSA calls the card
   `NAU8822` (the mixer commands use it), that the pin switches route speaker, jack
-  and both microphones as expected, and that the network LEDs show their links
-  again after a ring.
+  and both microphones as expected, that the Link LED flashes for a ring beside
+  FlipCTL's own network LEDs, and that calls and texts work from the panel with
+  nobody logged in (flipctl runs outside any session; the polkit rule allows the
+  `dolphone` group then). Everything Dolphone relies on in FlipCTL, and how a change
+  there is caught, is in [docs/FLIPCTL.md](https://isaacrowntree.com/dolphone/FLIPCTL.html).
 - **MMS on a carrier**: mmsd-tng fetches over mobile data with the carrier's MMSC
   and APN, which it mostly finds by itself; nothing here has met a real MMSC.
 - **AT commands without ModemManager's debug mode.** Built: a spare AT port that

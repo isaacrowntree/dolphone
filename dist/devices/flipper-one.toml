@@ -20,18 +20,19 @@ status = "expected"
 source = "Flipper's kernel (branch flipper-devel): the board's device tree (compatible, model, the NAU8822 card and its pin switches, SAI0 for the M.2 slot), its MCU input driver (the jack) and LED driver (names); sound/soc/codecs/nau8822.c (Speaker Playback Switch, Headphone Playback Switch); the RM520N-GL's ports from Flipper's test page (docs.flipper.net, testing/RM520N-GL)"
 notes = "Not yet run on a board. The device tree names each revision (flipper,one-rev-f0b0c1, flipper,one-rev-f0b1c2); a later one is still found by its model, Flipper One rev. .... The RP2350 reports the jack as the input device Flipper One Headset (SW_HEADPHONE_INSERT, SW_MICROPHONE_INSERT, KEY_PLAYPAUSE). The mixer commands assume ALSA calls the card NAU8822, the last word of its name On-board Analog NAU8822: check with aplay -l."
 front_ends = ["flipctl", "desktop"]
-# The four RGB LEDs along the top (leds-flipper-one.c). Flipper's image has them show
-# the network interfaces' carrier with the netdev trigger (99-network-leds.rules);
-# they flash while a call rings and then go back, interface and all. They are the
-# MCU's "Link" group, whose brightness FlipCTL can set to Off: then they cannot
-# flash, and phoned logs it.
+# The four RGB LEDs along the top (leds-flipper-one.c) are the MCU's "Link" group,
+# whose brightness FlipCTL can set to Off: then they cannot flash, and phoned logs
+# it. The one that rings is chosen with ring_leds, below.
 # A Quectel modem with voice forgets where call audio goes when it restarts:
 # AT+QPCMV=1,2 sends it to the USB sound card (Quectel LTE Standard UAC Application Note §3;
 # reported working on the RM520N on Quectel's forum). phoned sends it each time the
 # modem appears, on the spare AT port below or through ModemManager in debug
 # mode (docs/HARDWARE.md).
 modem_at = ["AT+QPCMV=1,2"]
-ring_leds = ["flipper-one:rgb:eth0", "flipper-one:rgb:eth1", "flipper-one:rgb:wifi", "flipper-one:rgb:link"]
+# FlipCTL draws eth0, eth1 and wifi itself (net_leds.rs, since 2026-11-26) and
+# leaves Link dark, so Link is the one that rings: a flash on the others would
+# fight FlipCTL's fades and give back a stale colour.
+ring_leds = ["flipper-one:rgb:link"]
 
 [match]
 dt_compatible = ["flipper,one-rev-f0b0c1", "flipper,one-rev-f0b1c2"]

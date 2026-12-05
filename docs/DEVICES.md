@@ -126,12 +126,18 @@ port once udev has tagged it.
 ### Flashing LEDs for a ringing call
 
 A profile's `ring_leds` names LEDs under `/sys/class/leds` to flash while a call
-rings (the `flash_on_ring` setting, on by default). Afterwards each gets back its
-trigger, and for the `netdev` trigger the interface and modes it had, since the
-kernel drops those when the trigger changes (Flipper's image points its four LEDs at
-the network interfaces that way). Their files belong to root, so the package's
-`/usr/lib/udev/rules.d/70-dolphone-leds.rules` gives them to the `dolphone` group,
-for the Flipper One's LEDs (`flipper-one:*`). Join the group once:
+rings (the `flash_on_ring` setting, on by default). Afterwards each gets back what
+it had: its trigger, and for the `netdev` trigger the interface and modes it had,
+since the kernel drops those when the trigger changes; or, with no trigger, its
+brightness and its colour (`multi_intensity`). A multicolour LED flashes white.
+
+On the Flipper One, FlipCTL draws the three network LEDs itself (since November
+2026) and leaves **Link** dark, so the profile rings only `flipper-one:rgb:link`:
+flashing the others would fight FlipCTL's fades. Their files belong to root;
+FlipCTL's udev rule gives trigger, brightness and colour to its `leds` group, and
+the package's `/usr/lib/udev/rules.d/70-dolphone-leds.rules` gives the rest (the
+timer's delays) to the `dolphone` group. On a Flipper One the package adds the
+panel's user to both; elsewhere join once:
 
 ```sh
 sudo adduser $USER dolphone      # then log in again

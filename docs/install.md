@@ -24,7 +24,7 @@ The package brings:
 | PipeWire and WirePlumber config | an echo canceller for speakerphone; Bluetooth hands-free |
 | udev rules | let the modem wake the board for a call or a text, the `dolphone` group flash the Flipper One's LEDs, and (when chosen) give that group a spare AT port of the modem's |
 | `dolphone-modem-access` | turns ModemManager's debug mode on or off, or gives Dolphone a spare AT port instead (see below) |
-| a polkit rule | lets your active local session use the modem's calls, texts, USSD and device control (which, in debug mode, includes AT commands) |
+| a polkit rule | lets your active local session use the modem's calls, texts, USSD and device control (which, in debug mode, includes AT commands), and the same to a member of the `dolphone` group with no session at all, which is phoned on a Flipper One's panel (flipctl runs outside any login session); an SSH login is still refused |
 
 It needs ModemManager, PipeWire and WirePlumber (pulled in by apt), and conflicts
 with GNOME Calls and Chatty, which would race it for every call and text. It
@@ -94,8 +94,10 @@ Phone Settings > Modem shows **Turn on** when it is off, with a password prompt.
 - **Picture messages**: with `mmsd-tng` installed, MMS just arrives. If it does not,
   the carrier's MMS settings (MMSC, proxy, APN) are in `~/.mms/modemmanager/mms`
   (stop mmsd-tng before editing it).
-- **LEDs for a ringing call**: `sudo adduser $USER dolphone` and log in again; they
-  flash while a call rings (the `flash_on_ring` setting, on by default).
+- **LEDs for a ringing call**: they flash while a call rings (the `flash_on_ring`
+  setting, on by default). On a Flipper One the package adds the panel's user to the
+  `dolphone` and `leds` groups (reboot once); elsewhere `sudo adduser $USER dolphone`
+  and log in again.
 - **An encrypted message store**: `systemctl --user stop phoned`, then
   `phoned --encrypt-store`, then `systemctl --user start phoned`. The key is sealed
   by systemd to you on this machine; `phoned --decrypt-store` undoes it. See

@@ -257,12 +257,19 @@ ModemManager where it finds one.
 lists the cells the firmware reports; whether the RM520N-GL fills in the 5G NR
 fields is unconfirmed, so note what it shows.
 
-On the Flipper One, the profile's `ring_leds` are the four RGB LEDs that Flipper's
-LED driver names `flipper-one:rgb:link`, `wifi`, `eth1` and `eth0`, which Flipper's
-image points at the network interfaces. Ring it and check that they flash, and that
-afterwards each shows its interface's link again
-(`cat /sys/class/leds/flipper-one:rgb:eth0/device_name` names it). If they stay dark,
-FlipCTL's Settings > LED Brightness > Link may be Off.
+On the Flipper One, the profile's `ring_leds` is the Link LED,
+`flipper-one:rgb:link`, which FlipCTL leaves dark while it draws `eth0`, `eth1`
+and `wifi`. Ring it and check that Link flashes white and goes dark again, and that
+the other three keep showing their ports throughout. If Link stays dark, FlipCTL's
+Settings > LED Brightness > Link may be Off; if phoned logs that it cannot flash it,
+check `id user` lists `leds` and `dolphone` (the package adds them; a reboot applies
+them).
+
+Then the panel with nobody logged in, which is how a Flipper One runs: reboot, and
+without opening a desktop or an SSH login, text and call from the panel. If
+ModemManager refuses (`journalctl --user -u phoned` says not authorized), the polkit
+rule did not see phoned as sessionless or in the `dolphone` group:
+`loginctl list-sessions` and `id user` show which.
 
 The mixer commands assume ALSA names the codec's card `NAU8822` (`aplay -l`), and use
 its pin switches (`amixer -c NAU8822 contents`); note any that fail in

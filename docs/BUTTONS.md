@@ -5,9 +5,13 @@ or cancels, **View** switches view or shows information, **Edit** edits, **Run**
 the main thing. The middle soft key, silkscreened **power**, does reach the app in
 front (flipctl forwards it like the other four), but Dolphone leaves its slot empty
 on purpose: a press meant for the phone's power is never taken as Answer, End or
-Allow. **Back** and the **app switcher** never reach an app: flipctl keeps them. Back
-leaves the app (on a call, the call carries on; come back to it with the switcher),
-and the switcher lists running apps, a live call among them.
+Allow. **Back** goes back a step, as Escape's "back" does in the tables below, and
+from an app's first screen (the keypad, the conversation list, the main settings
+page) puts the app in the background, where it keeps running; over a call, a request
+or an alert it does the same, so the call carries on. Back never declines, ends or
+refuses anything. (That is FlipCTL's own rule since November 2026: Back reaches the
+app, which asks flipctl for the background on its first step.) The **app switcher**
+never reaches an app; it lists running apps, a live call among them.
 
 A **hold** is 0.6 s or more by default (the `long_press_ms` setting, 300–3000 ms).
 
@@ -103,13 +107,18 @@ conversation is one thread, named after everyone on it; a reply goes to all of t
 | `< value >` rows | step | step | | | up a page |
 | Pages (Call audio, Bluetooth, Laptops, Calls, Calls over the internet, Texts, Emergency alerts, Privacy, Modem, About) | Right opens | open | | | up a page |
 | Typed rows (voicemail number, SIP username, password, server, proxy) | | open the keyboard | open the keyboard | | up a page |
+
+On the panel, a typed row that is not a secret opens **FlipCTL's own keyboard** over
+the app (its keys are FlipCTL's); the SIP password and the PIN keep Dolphone's, which
+shows a star for each character. Messages does the same: a new conversation's number
+and a search are typed on FlipCTL's keyboard, a text and the PIN on Dolphone's (which
+counts a text's segments as it is written).
 | Bluetooth device | | pair / connect / disconnect | forget | copy contacts (a paired phone) | |
 | Blocked number | | unblock | unblock | | |
 | A program allowed to text | | revoke | revoke | | |
 | Privacy > Messages PIN | Right sets | **Set** / **Change**: the new PIN on the keyboard, then again | **Remove** (asks first) | | up a page |
 | Privacy > Messages stay open | step 1, 5, 15 min | step | | | up a page |
-| Modem page | | **Set up** when the modem's setup has changes to make, or **Turn on** when ModemManager's debug mode is off; both ask first | | **Network** | up a page |
-| Modem > Network (the serving cell, then its neighbours; asks again every 3 s while open; Up and Down scroll) | | **Refresh** | | | back to Modem |
+| Modem page (the cells, bands and each antenna's signal are in FlipCTL's Network > 5G Modem) | | **Set up** when the modem's setup has changes to make, or **Turn on** when ModemManager's debug mode is off; both ask first | | | up a page |
 
 ## Desktop app
 

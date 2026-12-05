@@ -4,14 +4,23 @@
 //! Which LEDs is the device profile's `ring_leds` (names under /sys/class/leds).
 //! They flash with the kernel's own timer trigger (delay_on and delay_off, in
 //! milliseconds, per Documentation/leds/leds-class), so nothing in phoned has to
-//! keep time. When the ringing stops each LED gets back what it had: on the
-//! Flipper One the four LEDs show the network interfaces' carrier, through the
-//! netdev trigger that Flipper's image sets up in udev (99-network-leds.rules), and
-//! must go on doing so. Changing an LED's trigger drops the old trigger's settings
-//! (netdev's interface and which events light it), so those are kept and written
-//! back after the trigger, as is the brightness of an LED with no trigger.
+//! keep time. When the ringing stops each LED gets back what it had:
+//!
+//! - an LED on a trigger gets the trigger back, with the trigger's own settings,
+//!   which changing trigger drops (netdev's interface and which events light it;
+//!   older Flipper images pointed the network LEDs at their interfaces that way);
+//! - an LED with no trigger gets back its brightness and, for a multicolour LED,
+//!   its colour (`multi_intensity`). Since 2026-11-26 FlipCTL draws the Flipper
+//!   One's network LEDs itself that way (net_leds.rs): trigger none, brightness
+//!   full, the colour written as each port changes, and black for a port with no
+//!   link. A flash keeps that colour, so phoned flashes such an LED white.
+//!
+//! FlipCTL never draws the Link LED, so it is the one the Flipper One profile
+//! rings: on the other three FlipCTL's own fades would change the colour under
+//! the flash, and the colour given back afterwards would be stale.
 //! Writing those files needs permission: dist/udev/70-dolphone-leds.rules gives the
-//! dolphone group the LED's trigger, delay, brightness and netdev files, as
+//! dolphone group the LED's trigger, delay, brightness and netdev files, and
+//! FlipCTL's rule gives its leds group trigger, brightness and multi_intensity, as
 //! DEVICES.md shows.
 
 use std::collections::HashMap;
@@ -25,6 +34,8 @@ struct Before {
     /// The trigger's own files and their values, in the order to write them back.
     settings: Vec<(String, String)>,
     brightness: String,
+    /// A multicolour LED's `multi_intensity`, one value per colour.
+    colour: Option<String>,
 }
 
 static BEFORE: Mutex<Option<HashMap<String, Before>>> = Mutex::new(None);
@@ -87,6 +98,16 @@ fn group_dark(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join("device/link_brightness")).is_ok_and(|v| v.trim() == "0")
 }
 
+/// A multicolour LED's colour, `multi_intensity`, as it is now.
+fn colour(dir: &Path) -> Option<String> {
+    Some(std::fs::read_to_string(dir.join("multi_intensity")).ok()?.trim().to_string())
+}
+
+/// Every channel of a colour at full: white, in as many values as it has.
+fn white(colour: &str) -> String {
+    vec!["255"; colour.split_whitespace().count().max(1)].join(" ")
+}
+
 /// The selected trigger, which the kernel shows in [brackets] among the others.
 fn current_trigger(dir: &Path) -> Option<String> {
     let all = std::fs::read_to_string(dir.join("trigger")).ok()?;
@@ -135,8 +156,13 @@ pub fn flash(names: &[String]) {
                     trigger: t,
                     settings,
                     brightness,
+                    colour: colour(&dir),
                 });
             }
+        }
+        // A multicolour LED flashes in the colour it has, which may be black.
+        if let Some(c) = colour(&dir) {
+            write(&dir, "multi_intensity", &white(&c));
         }
         if write(&dir, "trigger", "timer") {
             write(&dir, "brightness", max.trim());
@@ -174,6 +200,9 @@ pub fn stop(names: &[String]) {
             Some(b) => {
                 write(&dir, "trigger", "none");
                 write(&dir, "brightness", if b.brightness.is_empty() { "0" } else { &b.brightness });
+                if let Some(c) = b.colour.filter(|c| !c.is_empty()) {
+                    write(&dir, "multi_intensity", &c);
+                }
             }
             None => {
                 write(&dir, "trigger", "none");
@@ -187,8 +216,13 @@ pub fn stop(names: &[String]) {
 mod tests {
     use super::*;
 
+    /// The tests that flash share DOLPHONE_LEDS_DIR and the saved state, so they
+    /// take turns.
+    static SERIAL: Mutex<()> = Mutex::new(());
+
     #[test]
     fn flashes_with_the_timer_trigger_and_stops() {
+        let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let d = tempfile::tempdir().unwrap();
         let led = d.path().join("white:status");
         std::fs::create_dir_all(&led).unwrap();
@@ -203,6 +237,33 @@ mod tests {
         stop(&names);
         assert_eq!(std::fs::read_to_string(led.join("trigger")).unwrap(), "netdev", "its old trigger comes back");
         assert!(!d.path().join("etc").exists(), "names cannot leave the LED directory");
+    }
+
+    /// FlipCTL's way (net_leds.rs): no trigger, full brightness, the colour in
+    /// multi_intensity, black for Link. The flash is white; the colour comes back.
+    #[test]
+    fn a_flipctl_led_flashes_white_and_gets_its_colour_back() {
+        let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        let led = d.path().join("flipper-one:rgb:link");
+        std::fs::create_dir_all(&led).unwrap();
+        for (f, v) in [
+            ("max_brightness", "255\n"),
+            ("brightness", "255\n"),
+            ("trigger", "[none] timer netdev\n"),
+            ("multi_intensity", "0 0 0\n"),
+        ] {
+            std::fs::write(led.join(f), v).unwrap();
+        }
+        std::env::set_var("DOLPHONE_LEDS_DIR", d.path());
+        let names = vec!["flipper-one:rgb:link".to_string()];
+        flash(&names);
+        assert_eq!(std::fs::read_to_string(led.join("multi_intensity")).unwrap(), "255 255 255");
+        assert_eq!(std::fs::read_to_string(led.join("trigger")).unwrap(), "timer");
+        stop(&names);
+        assert_eq!(std::fs::read_to_string(led.join("trigger")).unwrap(), "none");
+        assert_eq!(std::fs::read_to_string(led.join("brightness")).unwrap(), "255");
+        assert_eq!(std::fs::read_to_string(led.join("multi_intensity")).unwrap(), "0 0 0");
     }
 
     /// Flipper's image points each network LED at its interface (netdev, link only);

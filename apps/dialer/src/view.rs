@@ -3,11 +3,16 @@
 use flipctl_app::font;
 use flipctl_app::paint::{Corners, Surface};
 use flipctl_app::theme::color;
+use phone_bus::icons;
 use phone_core::model::{CallState, Outcome, Route};
 use phone_core::number::{self, Class};
 use phone_core::when;
 
 use crate::model::{Browse, Model, TodayItem, Top, CANNED, KEYS};
+
+/// What a row icon takes from the label: the icon and FlipCTL's gap after it
+/// (icon_text_gap).
+const ICON_W: i32 = 14 + 4;
 
 /// One string on the canvas. `font`: 0 title, 1 row, 2 bold row. `align`: 0
 /// centred on x, -1 starting at x, 1 ending at x.
@@ -27,6 +32,8 @@ pub struct Item {
     pub tag: String,
     pub status: String,
     pub dim: bool,
+    /// A row icon (phone_bus::icons), drawn left of the label.
+    pub icon: Option<&'static [&'static str; 14]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -294,26 +301,35 @@ fn browse(m: &Model, now: i64) -> View {
                 .iter()
                 .map(|r| {
                     let outcome = Outcome::from_u8(r.outcome);
-                    let tag = match (outcome, r.direction) {
-                        (Outcome::Missed, _) => "missed",
-                        (Outcome::Declined, _) => "declined",
-                        (Outcome::Blocked, _) => "blocked",
-                        (Outcome::Silenced, _) => "silenced",
-                        (Outcome::Cancelled | Outcome::Failed, _) => "no answer",
-                        (Outcome::Answered, 0) => "in",
-                        (Outcome::Answered, _) => "out",
+                    // In, out and missed are icons, as FlipCTL draws a row's kind;
+                    // the rarer endings keep a word beside the name.
+                    let (icon, tag) = match (outcome, r.direction) {
+                        (Outcome::Missed, _) => (&icons::CALL_MISSED, ""),
+                        (Outcome::Declined, _) => (&icons::CALL_IN, "declined"),
+                        (Outcome::Blocked, _) => (&icons::CALL_IN, "blocked"),
+                        (Outcome::Silenced, _) => (&icons::CALL_MISSED, "silenced"),
+                        (Outcome::Cancelled | Outcome::Failed, _) => (&icons::CALL_OUT, "no answer"),
+                        (Outcome::Answered, 0) => (&icons::CALL_IN, ""),
+                        (Outcome::Answered, _) => (&icons::CALL_OUT, ""),
                     };
                     Item {
-                        label: fit(&m.name_for(&r.peer), 130),
+                        label: fit(&m.name_for(&r.peer), 130 - ICON_W),
                         tag: tag.into(),
                         status: when::short(r.started, now),
                         dim: false,
+                        icon: Some(icon),
                     }
                 })
                 .collect();
             let empty = items.is_empty();
             let items = if empty {
-                vec![Item { label: "No calls yet".into(), tag: String::new(), status: String::new(), dim: true }]
+                vec![Item {
+                    label: "No calls yet".into(),
+                    tag: String::new(),
+                    status: String::new(),
+                    dim: true,
+                    icon: None,
+                }]
             } else {
                 items
             };
@@ -340,6 +356,7 @@ fn browse(m: &Model, now: i64) -> View {
                     tag: speed_key(m, c).map(|k| format!("[{k}]")).unwrap_or_default(),
                     status: c.numbers.first().map(|p| number::display(&p.number, &m.region)).unwrap_or_default(),
                     dim: true,
+                    icon: None,
                 })
                 .collect();
             let empty = items.is_empty();
@@ -349,6 +366,7 @@ fn browse(m: &Model, now: i64) -> View {
                     tag: String::new(),
                     status: "add .vcf files".into(),
                     dim: true,
+                    icon: None,
                 }]
             } else {
                 items
@@ -372,22 +390,25 @@ fn browse(m: &Model, now: i64) -> View {
                 .iter()
                 .map(|i| match i {
                     TodayItem::Missed { peer, count, at } => Item {
-                        label: fit(&m.name_for(peer), 120),
+                        label: fit(&m.name_for(peer), 120 - ICON_W),
                         tag: if *count > 1 { format!("{count} missed") } else { "missed".into() },
                         status: when::short(*at, now),
                         dim: false,
+                        icon: Some(&icons::CALL_MISSED),
                     },
                     TodayItem::Unread { peer, count, at } => Item {
-                        label: fit(&m.name_for(peer), 120),
+                        label: fit(&m.name_for(peer), 120 - ICON_W),
                         tag: format!("{count} new"),
                         status: when::short(*at, now),
                         dim: false,
+                        icon: Some(&icons::UNREAD),
                     },
                     TodayItem::Favourite { key, number } => Item {
                         label: fit(&m.name_for(number), 120),
                         tag: format!("[{key}]"),
                         status: String::new(),
                         dim: true,
+                        icon: None,
                     },
                 })
                 .collect();
@@ -398,6 +419,7 @@ fn browse(m: &Model, now: i64) -> View {
                     tag: String::new(),
                     status: String::new(),
                     dim: true,
+                    icon: None,
                 });
             }
             let (selected, scroll) = window(*sel, items.len());
@@ -422,6 +444,7 @@ fn browse(m: &Model, now: i64) -> View {
                         tag: String::new(),
                         status: if on.is_empty() { "free".into() } else { fit(&m.name_for(on), 110) },
                         dim: on.is_empty(),
+                        icon: None,
                     }
                 })
                 .collect();

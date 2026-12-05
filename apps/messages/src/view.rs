@@ -6,6 +6,11 @@ use phone_core::{number, text, when};
 
 use crate::model::{Model, Opt, Screen, QUICK};
 use crate::pictures;
+use phone_bus::icons;
+
+/// What a row icon takes from the label: the icon and FlipCTL's gap after it
+/// (icon_text_gap).
+const ICON_W: i32 = 14 + 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -13,6 +18,8 @@ pub struct Item {
     pub tag: String,
     pub status: String,
     pub dim: bool,
+    /// A row icon (phone_bus::icons), drawn left of the label.
+    pub icon: Option<&'static [&'static str; 14]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,7 +130,7 @@ pub fn view(m: &Model, now: i64) -> View {
                     let preview = t.last_body.lines().next().unwrap_or("");
                     let lead = if t.last_direction == 1 { "You: " } else { "" };
                     Item {
-                        label: fit(&m.name_for(&t.peer), 110),
+                        label: fit(&m.name_for(&t.peer), 110 - ICON_W),
                         tag: if t.unread > 0 {
                             format!("{} new", t.unread)
                         } else {
@@ -131,6 +138,7 @@ pub fn view(m: &Model, now: i64) -> View {
                         },
                         status: when::short(t.last_at, now),
                         dim: t.unread == 0,
+                        icon: Some(if t.unread > 0 { &icons::UNREAD } else { &icons::READ }),
                     }
                 })
                 .collect();
@@ -141,6 +149,7 @@ pub fn view(m: &Model, now: i64) -> View {
                     tag: String::new(),
                     status: String::new(),
                     dim: true,
+                    icon: None,
                 });
             }
             let (selected, scroll) = window(m.thread_sel, items.len());
@@ -180,6 +189,7 @@ pub fn view(m: &Model, now: i64) -> View {
                     tag: String::new(),
                     status: String::new(),
                     dim: false,
+                    icon: None,
                 })
                 .collect::<Vec<_>>();
             let (selected, scroll) = window(m.option_sel, items.len());
@@ -197,6 +207,7 @@ pub fn view(m: &Model, now: i64) -> View {
                     tag: fit(f.body.lines().next().unwrap_or(""), 90),
                     status: when::short(f.at, now),
                     dim: false,
+                    icon: None,
                 })
                 .collect();
             let empty = items.is_empty();
@@ -206,6 +217,7 @@ pub fn view(m: &Model, now: i64) -> View {
                     tag: String::new(),
                     status: String::new(),
                     dim: true,
+                    icon: None,
                 });
             }
             let (selected, scroll) = window(m.found_sel, items.len());
@@ -217,7 +229,7 @@ pub fn view(m: &Model, now: i64) -> View {
         Screen::QuickReply => {
             let items = QUICK
                 .iter()
-                .map(|q| Item { label: fit(q, 230), tag: String::new(), status: String::new(), dim: false })
+                .map(|q| Item { label: fit(q, 230), tag: String::new(), status: String::new(), dim: false, icon: None })
                 .collect::<Vec<_>>();
             let (selected, scroll) = window(m.quick_sel, items.len());
             (
@@ -236,6 +248,7 @@ pub fn view(m: &Model, now: i64) -> View {
                         tag: if on { "Added".into() } else { pictures::size(p.size) },
                         status: when::short(p.at, now),
                         dim: !on,
+                        icon: None,
                     }
                 })
                 .collect();
@@ -246,6 +259,7 @@ pub fn view(m: &Model, now: i64) -> View {
                     tag: String::new(),
                     status: String::new(),
                     dim: true,
+                    icon: None,
                 });
             }
             let run = match m.pictures.get(m.picture_sel) {

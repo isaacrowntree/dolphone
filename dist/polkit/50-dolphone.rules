@@ -1,8 +1,15 @@
 // Dolphone: let the person at the device use the modem's calls, texts and USSD.
 //
-// ModemManager guards Voice, Messaging and USSD with polkit. phoned runs in the
-// owner's own session, so this allows those actions to an active, local session
-// and nothing wider: a remote SSH login still has to authenticate.
+// ModemManager guards Voice, Messaging and USSD with polkit. phoned runs as the
+// owner, as a systemd user service, so two cases are allowed and nothing wider:
+//
+// - an active, local session: a desktop, or a console login. A remote SSH login
+//   is not active-local and still has to authenticate.
+// - no session at all, for a member of the dolphone group. That is phoned on a
+//   Flipper One's panel: flipctl runs outside any login session (flipctl.service,
+//   since 2026-11-26) and the image lingers its user, so phoned starts in that
+//   user's systemd manager with no session, and subject.active is never true.
+//   An SSH login has a session (remote, inactive), so it is still refused.
 polkit.addRule(function (action, subject) {
     var ours = [
         "org.freedesktop.ModemManager1.Voice",
@@ -10,7 +17,14 @@ polkit.addRule(function (action, subject) {
         "org.freedesktop.ModemManager1.USSD",
         "org.freedesktop.ModemManager1.Device.Control",
     ];
-    if (ours.indexOf(action.id) >= 0 && subject.local && subject.active) {
+    if (ours.indexOf(action.id) < 0) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (subject.local && subject.active) {
         return polkit.Result.YES;
     }
+    if (!subject.session && subject.isInGroup("dolphone")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
 });

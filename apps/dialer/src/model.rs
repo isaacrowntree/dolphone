@@ -6,9 +6,10 @@
 //! back where they were.
 //!
 //! Keys follow FlipCTL's soft-key roles everywhere: Escape backs out, View switches
-//! view or shows information, Edit edits, Run does the main thing. Back and the app
-//! switcher never arrive here (flipctl keeps them), which is why leaving a call
-//! screen with Back leaves the call running.
+//! view or shows information, Edit edits, Run does the main thing. Back goes back a
+//! screen while browsing and, from the keypad or any call screen, asks flipctl to
+//! put the Dialer in the background ([`Action::Leave`]); it never declines, ends or
+//! refuses anything, so leaving a call screen with Back leaves the call running.
 
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,8 @@ pub enum Input {
     Right,
     Ok,
     Escape,
+    /// The Back button: a step back, or into the background (never Decline or End).
+    Back,
     View,
     Edit,
     Run,
@@ -62,6 +65,8 @@ pub enum Action {
     SetSetting(String, String),
     SetRinger(String),
     Quit,
+    /// Into the background, flipctl showing what was there before (`POST /leave`).
+    Leave,
     Buzz(Buzz),
 }
 
@@ -554,6 +559,9 @@ impl Model {
         if self.notice.take().is_some() {
             return Vec::new();
         }
+        if input == Input::Back {
+            return self.back();
+        }
         match self.top() {
             Top::Alert(_) => {
                 if matches!(input, Input::Run | Input::Ok | Input::Escape) {
@@ -566,6 +574,22 @@ impl Model {
             Top::Incoming(c) => self.key_incoming(&c, input),
             Top::InCall => self.key_in_call(input, now),
             Top::Browse => self.key_browse(input),
+        }
+    }
+
+    /// Back, as FlipCTL means it: one screen back while browsing, and from the
+    /// keypad, or over a call, a confirmation or an alert, into the background.
+    /// What Escape does on a screen that is not a step back (decline, end, deny,
+    /// clear the number, close) Back never does.
+    fn back(&mut self) -> Vec<Action> {
+        if !matches!(self.top(), Top::Browse) {
+            return vec![Action::Leave];
+        }
+        match self.browse {
+            Browse::Keypad => vec![Action::Leave],
+            Browse::Ussd { .. } | Browse::Today(_) | Browse::Recents | Browse::Contacts | Browse::SpeedPick(_) => {
+                self.key_browse(Input::Escape)
+            }
         }
     }
 

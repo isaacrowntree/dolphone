@@ -943,11 +943,9 @@ name = "dolphone-messages"
 version = "0.1.0"
 dependencies = [
  "flipctl-app",
- "flipper-ui",
  "phone-api",
  "phone-bus",
  "phone-core",
- "png 0.17.16",
  "slint",
 ]
 
@@ -1208,11 +1206,12 @@ dependencies = [
 [[package]]
 name = "flipctl-app"
 version = "0.1.0"
-source = "git+https://github.com/flipperdevices/flipctl-slint#dcb6a92b71c853bfea9cbe742b2842440431a3d3"
+source = "git+https://github.com/flipperdevices/flipctl-slint#87e062a0493257e1052f8b91fe4659f9bb218331"
 dependencies = [
  "flipper-tokens",
  "flipper-ui",
  "i-slint-common",
+ "png 0.17.16",
  "slint",
  "slint-build",
 ]
@@ -1220,7 +1219,7 @@ dependencies = [
 [[package]]
 name = "flipper-tokens"
 version = "0.1.0"
-source = "git+https://github.com/flipperdevices/flipctl-slint#dcb6a92b71c853bfea9cbe742b2842440431a3d3"
+source = "git+https://github.com/flipperdevices/flipctl-slint#87e062a0493257e1052f8b91fe4659f9bb218331"
 dependencies = [
  "toml 0.8.23",
 ]
@@ -1228,8 +1227,9 @@ dependencies = [
 [[package]]
 name = "flipper-ui"
 version = "0.1.0"
-source = "git+https://github.com/flipperdevices/flipctl-slint#dcb6a92b71c853bfea9cbe742b2842440431a3d3"
+source = "git+https://github.com/flipperdevices/flipctl-slint#87e062a0493257e1052f8b91fe4659f9bb218331"
 dependencies = [
+ "base64",
  "drm",
  "drm-ffi",
  "flipper-tokens",

@@ -13,4 +13,8 @@
 #
 # Another machine's LEDs: copy this file to /etc/udev/rules.d/, change KERNEL to
 # match the names in the device profile's ring_leds, and reload the rules.
-ACTION=="add|change", SUBSYSTEM=="leds", KERNEL=="flipper-one:*", RUN+="/bin/sh -c 'cd /sys%p && for f in trigger brightness delay_on delay_off device_name interval link link_10 link_100 link_1000 link_2500 link_5000 link_10000 half_duplex full_duplex rx tx rx_err tx_err; do [ -e $$f ] && chgrp dolphone $$f && chmod g+w $$f; done; true'"
+# FlipCTL's own rule (70-flipctl-devices.rules, which sorts after this one) gives
+# trigger, brightness and multi_intensity to its leds group, so phoned's user is a
+# member of leds as well (the package adds the panel's user on a Flipper One);
+# multi_intensity is in the list for an image without that rule.
+ACTION=="add|change", SUBSYSTEM=="leds", KERNEL=="flipper-one:*", RUN+="/bin/sh -c 'cd /sys%p && for f in trigger brightness multi_intensity delay_on delay_off device_name interval link link_10 link_100 link_1000 link_2500 link_5000 link_10000 half_duplex full_duplex rx tx rx_err tx_err; do [ -e $$f ] && [ $$(stat -c %%G $$f) != leds ] && chgrp dolphone $$f && chmod g+w $$f; done; true'"
